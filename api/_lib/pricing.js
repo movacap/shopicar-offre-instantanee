@@ -30,6 +30,9 @@ export const PRICING = {
   CARFAX_PCT: 17, CARFAX_CAP_PCT: 50,
   // Titre reconstruit (VGA) : on enlève VGA_PCT % de la valeur wholesale
   VGA_PCT: 35,
+  // Canadian Black Book (option B, nov. 2026) : options appliquées à CBB_OPT_PCT % du montant CBB; options à confirmer par le client
+  // seulement si elles valent CBB_OPT_MIN $ et plus; écart de plus de CBB_GUARD_PCT % avec la valeur CBB → Julia en direct (0 = désactivé)
+  CBB_OPT_PCT: 50, CBB_OPT_MIN: 300, CBB_GUARD_PCT: 15,
 };
 
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -166,7 +169,7 @@ export function feeFor(w, P = PRICING) {
 }
 
 /** Offre complète à partir du marché (comparables + demande) et des réponses. */
-export function computeOffer({ market, vehicle, answers }, P = PRICING, now = new Date()) {
+export function computeOffer({ market, vehicle, answers, options = null }, P = PRICING, now = new Date()) {
   const km = +answers.km || 0;
   const { retail, used, excluded } = retailFromComps(market.comps, { year: vehicle.year, km }, P);
   const bids = wholesaleFromBids(market.bids, { year: vehicle.year, km }, P);
@@ -177,9 +180,14 @@ export function computeOffer({ market, vehicle, answers }, P = PRICING, now = ne
   // Source : offres réelles (3+), moyenne offres réelles + comparables (2), sinon comparables seulement
   const source = nb >= P.BIDS_MIN ? 'offres' : nb >= P.BIDS_BLEND_MIN && fromComps ? 'mixte' : 'comparables';
   const wholesale_base = source === 'offres' ? bids.wholesale : source === 'mixte' ? r((bids.wholesale + fromComps) / 2, 50) : fromComps;
-  const ajustements = conditionAdjustments(answers, wholesale_base, P);
+  // Options (CBB) d'abord, puis l'état déclaré. options = résultat de cbbAdjust (api/_lib/cbb.js) ou null.
+  const ajustements = [...((options && options.lignes) || []), ...conditionAdjustments(answers, wholesale_base, P)];
+  // Garde-fou CBB : notre valeur wholesale (avec options) comparée à la valeur wholesale CBB (même version, km et options)
+  const ours = wholesale_base + ((options && options.total) || 0);
+  const cbb = options && options.cbbWholesale ? { version: options.version || null, wholesale: options.cbbWholesale, ecart_pct: Math.round(((ours - options.cbbWholesale) / options.cbbWholesale) * 1000) / 10 } : null;
+  if (cbb) cbb.hors_limite = !!P.CBB_GUARD_PCT && Math.abs(cbb.ecart_pct) > P.CBB_GUARD_PCT;
   const wholesale_final = Math.max(0, wholesale_base + ajustements.reduce((s, x) => s + x.montant, 0));
   const fee = feeFor(wholesale_final, P);
   const offer = Math.max(0, Math.floor((wholesale_final - fee) / 25) * 25);
-  return { retail, used, excluded, spread, wholesale_comps: fromComps, bids: bids.used, wholesale_bids: bids.wholesale, source, wholesale_base, ajustements, wholesale_final, fee, offer, enough: used.length >= P.MIN_COMPS || nb >= P.BIDS_MIN };
+  return { cbb, options: options ? options.details : [], retail, used, excluded, spread, wholesale_comps: fromComps, bids: bids.used, wholesale_bids: bids.wholesale, source, wholesale_base, ajustements, wholesale_final, fee, offer, enough: used.length >= P.MIN_COMPS || nb >= P.BIDS_MIN };
 }

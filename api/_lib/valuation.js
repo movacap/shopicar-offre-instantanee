@@ -4,6 +4,7 @@
 import { getMarket } from './market.js';
 import { computeOffer } from './pricing.js';
 import { loadSettings, pricingFrom } from './settings.js';
+import { getCbb, pickTrim, cbbAdjust } from './cbb.js';
 
 const DEMANDE_TXT = { forte: 'se revend très vite', normale: 'se revend dans un délai normal', faible: 'se revend plus lentement' };
 
@@ -19,16 +20,21 @@ async function getBids(v) {
 }
 
 export async function valuate({ vin, vehicle, answers }) {
-  const [m, bids, settings] = await Promise.all([getMarket({ vin, vehicle, km: answers && answers.km }), getBids(vehicle), loadSettings().catch(() => ({}))]);
+  const [m, bids, settings, cbbData] = await Promise.all([getMarket({ vin, vehicle, km: answers && answers.km }), getBids(vehicle), loadSettings().catch(() => ({})),
+    getCbb(vin, answers && answers.km)]);
   const market = { ...m, bids };
   const a = { ...(answers || {}), km: Number(String((answers && answers.km) ?? '').replace(/[^\d]/g, '')) || 0 };
-  const calc = computeOffer({ market, vehicle, answers: a }, pricingFrom(settings));
+  const P = pricingFrom(settings);
+  // CBB : version qui correspond à celle choisie; options identifiées par le NIV + options confirmées par le client (answers.options)
+  const cbbTrim = pickTrim(cbbData, vehicle && vehicle.trim);
+  const options = cbbTrim ? { ...cbbAdjust(cbbTrim, a.options, { optPct: P.CBB_OPT_PCT, minAmount: P.CBB_OPT_MIN }), version: cbbTrim.series } : null;
+  const calc = computeOffer({ market, vehicle, answers: a, options }, P);
   if (!calc) { const e = new Error('aucune annonce comparable trouvée'); e.status = 422; throw e; }
   return { calc, market, km: a.km };
 }
 
 export function clientView({ calc }) {
-  const adj = calc.ajustements.map((x) => ({ libelle: x.libelle, montant: x.montant }));
+  const adj = calc.ajustements.map((x) => ({ libelle: x.libelle, montant: x.montant, ...(x.option ? { option: true } : {}) }));
   const sum = adj.reduce((s, x) => s + x.montant, 0);
   return { estimate: calc.offer, enough: calc.enough, base: adj.length ? calc.offer - sum : calc.offer, ajustements: adj };
 }
@@ -42,6 +48,8 @@ export function internalView({ calc, market, km }) {
     market_at: market.fetchedAt, excluded: calc.excluded, version_identifiee: market.version || null, edition_speciale: !!market.special,
     source_wholesale: calc.source, wholesale_comparables: calc.wholesale_comps || null, wholesale_offres_reseau: calc.wholesale_bids || null,
     offres_reseau: (calc.bids || []).map((b) => ({ annee: b.year, version: b.trim, km: b.km, offre: b.amount, ajustee: b.ajuste, date: b.at })),
+    cbb: calc.cbb ? { version: calc.cbb.version || null, wholesale_cbb: calc.cbb.wholesale, ecart_pct: calc.cbb.ecart_pct, hors_limite: calc.cbb.hors_limite,
+      options: (calc.options || []).map((o) => ({ option: o.name, identifiee_par_niv: o.auto, montant_cbb: o.cbb, applique: o.applique })) } : null,
     methode_wholesale: `${calc.source === 'offres' ? `Valeur wholesale = médiane de ${calc.bids.length} offre(s) réelle(s) d'acheteurs du réseau pour ce modèle (120 derniers jours), ajustées à l'année et au km. ` : calc.source === 'mixte' ? `Valeur wholesale = moyenne entre ${calc.bids.length} offre(s) réelle(s) du réseau (${calc.wholesale_bids} $) et le calcul par comparables (${calc.wholesale_comps} $). ` : ''}${market.version ? `Version identifiée par le NIV : ${market.version}${market.special ? ' (édition spéciale)' : ''}. ` : ''}Prix de détail = médiane de ${calc.used.length} annonce(s) au Québec, chacune ajustée au kilométrage${calc.excluded ? ` (${calc.excluded} annonce(s) trop loin du marché retirée(s))` : ''}. Ce modèle ${d} : le concessionnaire garde ${calc.spread.pct} % pour sa marge et la remise en état.`,
     facteurs: [`${calc.used.length} annonce(s) comparable(s) au Québec, prix ajustés à ${Number(km).toLocaleString('fr-CA')} km.`,
       `Écart détail → wholesale de ${calc.spread.pct} % : ce modèle ${d}${(calc.spread.raisons || []).length ? ` (dont ${calc.spread.raisons.join(', ')})` : ''}.`,

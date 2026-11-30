@@ -848,6 +848,16 @@ function vVin(){ const d=S.draft; const v=d.vin; const len=v.length; const ok=le
   </div>`; }
 
 const needTrim = v => !!((v.trims||[]).length && !v.trimUnknown && !String(v.trim||'').trim());
+/* Canadian Black Book : options de la version choisie (identifiées par le NIV + à confirmer). Aucun montant n'est envoyé au téléphone. */
+const sqz = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function cbbFor(v){ const L=(v&&v.cbb)||[]; if(!L.length) return null; if(L.length===1) return L[0]; const t=sqz(v.trim); if(!t) return null;
+  return L.find(x=>sqz(x.series)===t) || L.find(x=>sqz(x.series).length>=2 && t.startsWith(sqz(x.series))) || null; }
+function optionsCardHTML(v, a){ const o=cbbFor(v); if(!o||(!o.detectees.length&&!o.aConfirmer.length)) return ''; const sel=a.options||[];
+  return `<div class="card"><h3>Équipement de votre véhicule</h3>
+    ${o.detectees.length?`<p class="muted small" style="margin:0">Identifié avec votre NIV :</p><ul class="clean small">${o.detectees.map(x=>`<li><span>✓ ${esc(x.label)}</span></li>`).join('')}</ul>`:''}
+    ${o.aConfirmer.length?`<div class="q"><span class="ql">Votre auto a-t-elle ces options ?</span><span class="hint">Cochez seulement celles installées en usine. Nous les vérifions sur les photos.</span>
+      <div class="chips" role="group" aria-label="Options">${o.aConfirmer.map(x=>{ const on=sel.includes(x.code); return `<button class="chip ${on?'on':''}" aria-pressed="${on}" data-act="opt" data-v="${esc(x.code)}">${esc(x.label)}</button>`; }).join('')}</div></div>`:''}
+  </div>`; }
 function vConfirm(){ const d=S.draft, v=d.vehicle||{};
   return `${topbar('Votre véhicule','vin')}
   <div class="wrap">
@@ -872,6 +882,7 @@ function vConfirm(){ const d=S.draft, v=d.vehicle||{};
       :`<div class="field"><label for="vt">Version</label><input id="vt" class="inp" data-veh="trim" value="${esc(v.trim||'')}" placeholder="ex. A-Spec, EX-L, Limited"></div>`}
       ${v.notes?`<div class="note">${esc(v.notes)}</div>`:''}
     </div>
+    ${optionsCardHTML(v, d.answers)}
     <button class="btn pri" data-act="confirm-veh">C'est bien mon auto</button>
   </div>`; }
 
@@ -948,7 +959,7 @@ function clientDetailsHTML(c){ const val=c.valuation||{}; const amount=c.estimat
       <span class="sep"></span>
       <span class="k tot">Votre offre initiale</span><span class="v tot">${money(amount)}</span></div>`:''}
     <p class="small" style="margin:8px 0 0;font-weight:600">Ce qui a influencé votre offre initiale</p>${factors}
-    <p class="muted small" style="margin:0">Les ajustements viennent seulement de vos réponses.</p>
+    <p class="muted small" style="margin:0">${adj&&adj.some(x=>x.option)?'Les ajustements viennent de vos réponses et de l\'équipement de votre véhicule (identifié par votre NIV ou déclaré, vérifié sur les photos).':'Les ajustements viennent seulement de vos réponses.'}</p>
   </details>`; }
 function adminBreakdownHTML(c){ if(!IS_ADMIN) return ''; const v0=c.valuation||{}; const val=v0.internal||(v0.wholesale_final?v0:null); if(!val) return '';
   return `<div class="card"><span class="stat info">Super Admin seulement</span><h2>Détail interne du calcul</h2>
@@ -965,6 +976,10 @@ function adminBreakdownHTML(c){ if(!IS_ADMIN) return ''; const v0=c.valuation||{
       </div>
       ${val.methode_wholesale?`<p class="small" style="margin:0">${esc(val.methode_wholesale)}</p>`:''}
     </div>
+    ${val.cbb?`<div class="card"><span class="stat ${val.cbb.hors_limite?'warn':'info'}">Super Admin seulement</span><h3>Canadian Black Book${val.cbb.version?` · ${esc(val.cbb.version)}`:''}</h3>
+      <div class="kv num"><span class="k">Valeur wholesale CBB (version, km et options)</span><span class="v">${money(val.cbb.wholesale_cbb||0)}</span>
+        <span class="k">Écart de notre valeur wholesale avec CBB</span><span class="v" style="color:${val.cbb.hors_limite?'var(--bad)':'inherit'}">${val.cbb.ecart_pct>0?'+':''}${val.cbb.ecart_pct} %${val.cbb.hors_limite?' (hors limite → Julia en direct)':''}</span>
+        ${(val.cbb.options||[]).map(o=>`<span class="k">${esc(o.option)}${o.identifiee_par_niv?' (NIV)':' (déclarée)'}<br><span class="small">CBB ${o.montant_cbb>0?'+':''}${money(o.montant_cbb)}</span></span><span class="v">${o.applique>0?'+':''}${money(o.applique)}</span>`).join('')}</div></div>`:''}
     ${(val.comparables||[]).length?`<div class="card"><span class="stat info">Super Admin seulement</span><h3>Autos comparables à vendre au Québec</h3>
       <div class="kv num">${val.comparables.map(x=>`<span class="k">${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener" style="color:var(--acc)">${esc(x.titre)}</a>`:esc(x.titre)}<br><span class="small">${Number(x.km||0).toLocaleString('fr-CA')} km · ${esc(x.ville||'')}${x.source?' · '+esc(x.source):''}</span></span><span class="v">${money(x.prix||0)}</span>`).join('')}</div>
       <p class="muted small" style="margin:0">Annonces trouvées au moment du calcul. Le prix de détail inclut la marge du vendeur.</p></div>`:''}
@@ -1523,7 +1538,7 @@ function readSettingsForm(){ const v=id=>($('#'+id)||{}).value, c=id=>!!($('#'+i
   return { maxAge:v('setAge'), maxKm:v('setKm'), minOffer:v('setMin'), maxOffer:v('setMax'), useComfortList:c('setList'), listV2:true, pickupsToJulia:c('setPickup'), requireKnownTrim:c('setTrim'),
     comfort:parseComfort(v('setComfort')), luxury:String(v('setLux')||'').split(/[,\n]+/).map(x=>x.trim()).filter(Boolean),
     ...Object.fromEntries(PRICE_FIELDS.map(k=>[k, v('pf_'+k)])) }; }
-const PRICE_FIELDS=['feeMin','feeMax','feeLowAt','feeHighAt','spreadMin','spreadForte','spreadNormale','spreadFaible','spreadRecentForte','spreadRecentNormale','spreadRecentFaible','carfaxPct','carfaxCapPct','vgaPct','fewCompsN','fewCompsPts','spreadModelTxt','spreadPriceTxt'];
+const PRICE_FIELDS=['feeMin','feeMax','feeLowAt','feeHighAt','spreadMin','spreadForte','spreadNormale','spreadFaible','spreadRecentForte','spreadRecentNormale','spreadRecentFaible','carfaxPct','carfaxCapPct','vgaPct','fewCompsN','fewCompsPts','spreadModelTxt','spreadPriceTxt','cbbOptPct','cbbOptMin','cbbGuardPct'];
 function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().getFullYear();
   const numF=(id,label,val,def,hint)=>`<div class="field"><label for="${id}">${label}</label><input id="${id}" class="inp num" inputmode="numeric" value="${esc(String(val))}"><div class="muted small">${hint||''}${def!==undefined?` Par défaut : ${esc(Number(def).toLocaleString('fr-CA'))}.`:''}</div></div>`;
   const tog=(id,label,on,hint)=>`<label class="small" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="${id}" ${on?'checked':''} style="margin-top:3px;width:18px;height:18px"><span><b>${label}</b>${hint?`<br><span class="muted">${hint}</span>`:''}</span></label>`;
@@ -1566,6 +1581,10 @@ function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().
       <p class="muted small" style="margin:0">Exemple : 32 413 $ de dommages → ${Math.round((+d.carfaxPct||0)*32413/100/50)*50} $ enlevés, sans dépasser ${+d.carfaxCapPct||0} % de la valeur de l'auto.</p>
       <h3 style="margin-top:10px">Titre reconstruit (VGA)</h3>
       ${numF('pf_vgaPct','% enlevé de la valeur wholesale',d.vgaPct,D.vgaPct,`Quand le client coche « Reconstruit / VGA ». Ex. 10 000 $ → ${Math.round((+d.vgaPct||0)*100).toLocaleString('fr-CA')} $ enlevés.`)}
+      <h3 style="margin-top:10px">Canadian Black Book (options)</h3>
+      <p class="muted small" style="margin:0">Nos comparables restent la base du prix. CBB ajuste selon les options de l'auto (identifiées par le NIV ou confirmées par le client) et sert de garde-fou.</p>
+      <div class="row">${numF('pf_cbbOptPct','% du montant CBB appliqué par option',d.cbbOptPct,D.cbbOptPct,'Les comparables de la même version ont déjà, en moyenne, une partie de ces options.')}${numF('pf_cbbOptMin','Options à confirmer dès ($)',d.cbbOptMin,D.cbbOptMin,'Les options de moindre valeur ne sont pas demandées au client.')}</div>
+      ${numF('pf_cbbGuardPct','Écart maximum avec la valeur CBB (%)',d.cbbGuardPct,D.cbbGuardPct,'Au-delà, l\'auto passe à Julia en direct au lieu du parcours rapide. 0 = désactivé.')}
     </div>
     <div class="card"><h3>Règles</h3>
       ${tog('setList','Seulement les modèles de la liste de confiance',d.useComfortList,'Décoché : toutes les marques et modèles passent (sauf luxe et camionnettes), si les seuils sont respectés.')}
@@ -1626,10 +1645,13 @@ document.addEventListener('click', async e=>{
   else if(a==='vin'){ go('vin'); }
   else if(a==='scan'){ $('#scanFile').click(); }
   else if(a==='decode'){ decodeVin(); }
-  else if(a==='trim'){ const v=S.draft.vehicle, t=el.dataset.v; v.trimUnknown=t==='__nsp'; v.trimOther=t==='__autre';
+  else if(a==='opt'){ const ans=S.draft.answers, code=el.dataset.v; const arr=(ans.options||[]).slice(); ans.options = arr.includes(code)?arr.filter(x=>x!==code):[...arr,code];
+      const o=cbbFor(S.draft.vehicle); ans.equipement=o?o.aConfirmer.filter(x=>ans.options.includes(x.code)).map(x=>x.label):[]; rerender(); }
+  else if(a==='trim'){ const v=S.draft.vehicle, t=el.dataset.v; v.trimUnknown=t==='__nsp'; v.trimOther=t==='__autre'; S.draft.answers.options=[]; S.draft.answers.equipement=[];
       v.trim = (t==='__nsp'||t==='__autre') ? '' : t; rerender(); if(v.trimOther){ const i=$('#vt'); if(i) i.focus(); } }
   else if(a==='confirm-veh'){ const v=S.draft.vehicle; if(!v.year||!v.make||!v.model){ toast('Indiquez au moins l\'année, la marque et le modèle.'); return; }
       if(needTrim(v)){ toast('Choisissez votre version (ou « Je ne sais pas »).'); return; }
+      { const o=cbbFor(v), ans=S.draft.answers; ans.equipementNiv=o?o.detectees.map(x=>x.label):[]; if(!o){ ans.options=[]; ans.equipement=[]; } }
       if(v.transmission && !S.draft.answers.transmission){ S.draft.answers.transmission = /manu/i.test(v.transmission)?'Manuelle':'Automatique'; }
       S.step=0; go('quiz'); }
   else if(a==='quiz-back'){ if(S.step>0){ S.step--; go('quiz'); } else go('confirm'); }
@@ -1845,7 +1867,7 @@ Réponds UNIQUEMENT en JSON, en français pour les champs descriptifs :
 function answersText(a){ const L=[]; const add=(k,v)=>{ if(v!==undefined&&v!==''&&!(Array.isArray(v)&&!v.length)) L.push(`- ${k} : ${Array.isArray(v)?v.join(', '):v}`); };
   add('Kilométrage',a.km+' km'); add('Code postal',a.postal); add('Couleur',a.couleur); add('Transmission',a.transmission); add('Propriété',a.propriete); add('Financement',a.finance); if(a.finance!=='Payée au complet') add('Solde du prêt',a.solde+' $');
   add('État général',a.condition); add('Extérieur',a.ext); add('Rouille',a.rouille); add('Intérieur',a.int); add('Odeur',a.odeur); add('Voyants / mécanique',a.voyants); add('Roulable',a.roulable); add('Accidents / réclamations',a.accidents); if(a.accidents==='Oui'&&String(a.accidentMontant||'').replace(/\D/g,'')) add('Montant des dommages au Carfax',Number(String(a.accidentMontant).replace(/\D/g,'')).toLocaleString('fr-CA')+' $');
-  add('Titre / historique',a.titre); add('Clés',a.cles); add('Pneus inclus',a.pneus); add('Âge des pneus installés',a.pneusAge); add('Jantes',a.mags); add('Modifications',a.modifs); add('Intention de vente',a.quand); return L.join('\n'); }
+  add('Équipement identifié par le NIV',a.equipementNiv); add('Options déclarées (à vérifier en photos)',a.equipement); add('Titre / historique',a.titre); add('Clés',a.cles); add('Pneus inclus',a.pneus); add('Âge des pneus installés',a.pneusAge); add('Jantes',a.mags); add('Modifications',a.modifs); add('Intention de vente',a.quand); return L.join('\n'); }
 
 let loadTimer=null;
 async function photoFlags(d, v){ // Les photos ne changent jamais le prix : elles servent seulement à signaler un écart à l'acheteur.

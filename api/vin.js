@@ -9,6 +9,8 @@ const BODY = [
   [/hatchback/i, 'Hatchback'], [/coupe/i, 'Coupé'], [/convertible/i, 'Décapotable'], [/minivan/i, 'Fourgonnette'], [/van/i, 'Fourgon'], [/wagon/i, 'Familiale'],
 ];
 import { get, put } from '@vercel/blob';
+import { getCbb, clientOptions } from './_lib/cbb.js';
+import { loadSettings } from './_lib/settings.js';
 
 /* Version exacte : la NHTSA ne distingue pas toujours les éditions spéciales (ex. une MINI JCW GP sort « Hardtop JCW »).
    On cherche le début du NIV (positions 1-8 + année) sur le web, sans jamais changer la marque, le modèle ni l'année.
@@ -94,6 +96,7 @@ export default async function handler(req, res) {
     if (nhtsaOpts.length) vehicle.trims = nhtsaOpts;
     if (/tesla/i.test(make) && !vehicle.trim) { const t = teslaVersion(vin, model); if (t) { vehicle.trim = t.trim; vehicle.drivetrain = t.drivetrain; vehicle.confiance = 'haute'; vehicle.notes = ''; } }
     // Édition spéciale confirmée par une source : elle remplace la version NHTSA (le client peut encore corriger)
+    const cbbP = getCbb(vin, 0); // Canadian Black Book en parallèle (null si inactif)
     const ref = await refineVersion(vin, vehicle);
     if (ref && ref.version && ref.special) { ref.version = ref.version.replace(/\s*\(.*\)\s*$/, '').trim(); vehicle.trim = ref.version; vehicle.confiance = 'haute'; vehicle.notes = `Édition spéciale identifiée avec votre NIV : ${ref.version}.`; vehicle.edition_speciale = true; }
     // Version courante confirmée par une source : seulement si la NHTSA n'en donne aucune
@@ -103,8 +106,20 @@ export default async function handler(req, res) {
       vehicle.trims = ref.trims;
       if (vehicle.trim && !ref.trims.some((t) => t.toLowerCase() === vehicle.trim.toLowerCase())) vehicle.trim = '';
     }
+    // Canadian Black Book : versions canadiennes et options de chaque version (sans montants pour le client)
+    const cbb = await cbbP;
+    if (cbb && cbb.trims && cbb.trims.length) {
+      const S = await loadSettings().catch(() => ({}));
+      const min = Number.isFinite(+S.cbbOptMin) ? +S.cbbOptMin : 300;
+      const series = cbb.trims.map((t) => t.series).filter(Boolean).filter((t, i, a) => a.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i);
+      vehicle.cbb = cbb.trims.filter((t) => t.series).map((t) => ({ series: t.series, ...clientOptions(t, min) })).slice(0, 12);
+      if (!vehicle.edition_speciale && !vehicle.trim) {
+        if (series.length === 1) { vehicle.trim = series[0]; vehicle.confiance = 'haute'; vehicle.notes = ''; delete vehicle.trims; }
+        else if (series.length > 1 && !(vehicle.trims && vehicle.trims.length)) vehicle.trims = series.slice(0, 8);
+      }
+    }
     if (vehicle.trims && vehicle.trims.length && !vehicle.trim) { vehicle.trim_a_choisir = true; vehicle.confiance = 'moyenne'; vehicle.notes = 'Votre NIV ne précise pas la version exacte : choisissez la vôtre ci-dessous.'; }
-    console.log('[vin] ok', { vin, v: `${year} ${vehicle.make} ${model} ${vehicle.trim}`, ref });
+    console.log('[vin] ok', { vin, v: `${year} ${vehicle.make} ${model} ${vehicle.trim}`, ref, cbb: !!vehicle.cbb });
     return res.status(200).json({ found: true, vehicle });
   } catch (e) {
     console.error('[vin] erreur', e?.message || e);

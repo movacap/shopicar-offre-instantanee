@@ -41,6 +41,8 @@ export function fastTrack({ vehicle = {}, answers = {}, calc = {}, market = {}, 
   if ((answers.ext || []).includes('Carrosserie fissurée')) return no('etat', 'carrosserie');
 
   if (!calc.enough) return no('donnees', 'peu de comparables');
+  // Garde-fou Canadian Black Book (réglable dans le Super Admin) : trop loin de la valeur CBB → Julia en direct
+  if (calc.cbb && calc.cbb.hors_limite) return no('donnees', `écart de ${calc.cbb.ecart_pct} % avec la valeur CBB`);
   if (!(calc.offer >= S.minOffer && calc.offer <= S.maxOffer)) return no('categorie', 'valeur');
   return { ok: true };
 }

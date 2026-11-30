@@ -39,8 +39,19 @@ Démo sans 360inspek : ouvrir l'app avec `?demo=1` (offres simulées +300, +400,
 - **Liste des agents : `api/_lib/dropoff-agents.js` (`DROPOFF_AGENTS`).** Tant qu'elle est vide : points fictifs « (démo) » en mode démo, sinon message « un conseiller te confirme l'agent ».
 - Une fois planifiée, « Mon offre » affiche date, plage, adresse (ou agent : adresse, distance, heures, téléphone), lien Google Maps, « Ajouter à mon Google Agenda » et un fichier .ics (Apple Calendrier / Outlook, rappel 12 h avant).
 
+## Canadian Black Book (options, option B — nov. 2026)
+Nos comparables restent la base du prix. CBB (`api/_lib/cbb.js`) sert à :
+1. **Options** : à l'écran « Votre véhicule », l'équipement identifié par le NIV est affiché (✓) et les options de valeur notable (≥ 300 $, réglable) sont à cocher par le client. Chaque option est ajoutée à l'offre à 50 % du montant CBB (réglable) : les comparables de la même version en ont déjà une partie. Le client voit les options dans « Voir les détails de mon offre », jamais les montants CBB.
+2. **Garde-fou** : si notre valeur wholesale (avec options) s'écarte de plus de 15 % (réglable, 0 = désactivé) de la valeur wholesale CBB (même version, km et options), l'auto passe à Julia en direct au lieu du parcours rapide.
+Réglages : Super Admin → Réglages → « Canadian Black Book (options) ». Détail par dossier : carte « Canadian Black Book » du calcul Super Admin.
+**Inactif tant que `CBB_API_URL` n'est pas défini dans Vercel** (l'app fonctionne alors comme avant). Variables :
+- `CBB_API_URL` : gabarit, ex. `https://…/UsedVehicle/VIN/{vin}?mileage={km}&province={province}`
+- `CBB_USERNAME` + `CBB_PASSWORD` (Basic), ou `CBB_API_KEY` (+ `CBB_API_KEY_HEADER`, par défaut `Authorization: Bearer`)
+- `CBB_PROVINCE` (par défaut `QC`)
+Vérification à l'activation : `GET /api/cbb?vin=…&km=…` avec l'en-tête `x-admin-key` affiche la réponse brute de CBB et la lecture normalisée (versions, valeur wholesale, options et montants). Valeurs CBB mises en cache 24 h (Vercel Blob).
+
 ## À brancher pour la production
 - Stockage : le garage est sauvegardé sur l'appareil (localStorage). Prochaine étape : une base Supabase dédiée + connexion Google/Facebook ou code SMS.
-- Prix : l'AI ne fait que trouver les annonces (rapportées telles quelles, mises en cache 7 jours). Le prix est calculé sur le serveur par `api/_lib/pricing.js` : la même auto avec les mêmes réponses obtient toujours la même offre. Les photos ne changent jamais le prix, elles signalent seulement un écart à l'acheteur. Pour une offre réellement ferme, ajouter une source wholesale (Canadian Black Book, Manheim MMR) et l'historique des transactions Shopicar pour calibrer `SPREAD_PCT`.
+- Prix : l'AI ne fait que trouver les annonces (rapportées telles quelles, mises en cache 7 jours). Le prix est calculé sur le serveur par `api/_lib/pricing.js` : la même auto avec les mêmes réponses obtient toujours la même offre. Les photos ne changent jamais le prix, elles signalent seulement un écart à l'acheteur. Pour une offre réellement ferme, activer Canadian Black Book (voir plus haut), ajouter Manheim MMR et l'historique des transactions Shopicar pour calibrer `SPREAD_PCT`.
 - Carfax : appel API à l'acceptation pour valider les déclarations.
 - Protection de `/api/ai` : limite de débit (ex. Vercel Firewall) avant le lancement public.
