@@ -1,11 +1,11 @@
-// Annonces comparables au Québec pour un véhicule, mises en cache 7 jours (Vercel Blob privé).
+// Annonces comparables au Québec pour un véhicule (fiches actives seulement), mises en cache 3 jours (Vercel Blob privé).
 // Clé de cache : « squish VIN » (positions 1-8 + 10 : même modèle, version, moteur, année) + tranche de 50 000 km.
 // Deux autos identiques reçoivent donc les mêmes comparables; le prix est ensuite calculé par api/_lib/pricing.js (sur le serveur seulement).
 // Variables : ANTHROPIC_API_KEY, BLOB_READ_WRITE_TOKEN (store shopicar-market-cache).
 import { get, put } from '@vercel/blob';
 import { createHash } from 'node:crypto';
 
-const TTL_MS = 7 * 24 * 3600 * 1000;
+const TTL_MS = 3 * 24 * 3600 * 1000; // déc. 2026 : 3 jours (au lieu de 7) pour que les annonces gardées en cache restent actives
 const MODEL = 'claude-opus-5-5';
 
 const squishVin = (vin) => { const v = String(vin || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return v.length === 17 ? v.slice(0, 8) + v[9] : ''; };
@@ -41,11 +41,13 @@ ${car} | ${v.body || ''} | ${v.engine || ''} | ${v.drivetrain || ''} | environ $
 - Motorisation et traction identiques ou les plus proches possible.
 - Kilométrage le plus proche possible de ${km} km.
 - Sources : concessionnaires, AutoHebdo, CarGurus, Kijiji Autos, AutoTrader. Prix affichés en dollars canadiens, avant taxes.
-- Rapporte les annonces telles qu'elles sont : n'invente rien, ne calcule aucun prix, ne fais aucune moyenne. Retiens 5 à 10 annonces.
+- CHAQUE annonce doit avoir dans "url" l'adresse de SA PROPRE FICHE (page de détail de ce véhicule précis), jamais une page de résultats de recherche, une liste d'inventaire, une catégorie ou la page d'accueil d'un concessionnaire. Sans fiche, n'inclus pas l'annonce.
+- Seulement des annonces ACTIVES et RÉCENTES : véhicule encore à vendre (jamais « vendu », « sold », « vente en attente », « annonce expirée » ou « n'est plus disponible »), publiée ou mise à jour dans les 60 derniers jours. Indique la date de publication ou de mise à jour dans "date" (AAAA-MM-JJ) si elle est affichée, sinon "".
+- Rapporte les annonces telles qu'elles sont : n'invente rien, ne calcule aucun prix, ne fais aucune moyenne. Retiens 6 à 12 annonces (certaines seront retirées si leur fiche n'est plus active).
 - "demande" : vitesse de revente de ce modèle au Québec (forte = se revend très vite, ex. RAV4, Civic, Tacoma; faible = lent, ex. luxe qui se déprécie vite, modèle peu demandé). Un véhicule électrique populaire et récent (ex. Tesla Model Y, Model 3) n'est PAS « faible ».
 
 Termine par UN SEUL objet JSON valide, rien après :
-{"version_identifiee":"","edition_speciale":false,"comparables":[{"titre":"","annee":0,"version":"","prix":0,"km":0,"ville":"","source":"","url":""}],"demande":"forte|normale|faible"}`;
+{"version_identifiee":"","edition_speciale":false,"comparables":[{"titre":"","annee":0,"version":"","prix":0,"km":0,"ville":"","source":"","url":"","date":""}],"demande":"forte|normale|faible"}`;
 
   let convo = [{ role: 'user', content: prompt }]; let j;
   for (let turn = 0; turn < 4; turn++) {
@@ -69,14 +71,57 @@ Termine par UN SEUL objet JSON valide, rien après :
     .filter((x) => x && x.titre && +x.prix > 1000)
     .map((x) => ({ titre: String(x.titre).slice(0, 120), annee: Math.round(+x.annee || 0), version: String(x.version || '').slice(0, 60),
       prix: Math.round(+x.prix), km: Math.round(+x.km || 0), ville: String(x.ville || '').slice(0, 40), source: String(x.source || '').slice(0, 40),
-      url: /^https?:\/\//.test(x.url || '') ? String(x.url) : '' }))
-    .slice(0, 10);
+      url: /^https?:\/\//.test(x.url || '') ? String(x.url) : '', date: /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || '')) ? String(x.date) : '' }))
+    .slice(0, 12);
   const demande = ['forte', 'normale', 'faible'].includes(out.demande) ? out.demande : 'normale';
   const version = String(out.version_identifiee || '').slice(0, 80);
   return { comps, demande, version, special: out.edition_speciale === true };
 }
 
-/** Comparables (cache 7 jours ou recherche). Lève une erreur avec .status en cas d'échec. */
+/* ---- Fiches des comparables : seulement des pages de détail actives et récentes (déc. 2026) ----
+ 1) Format : l'URL doit être la fiche d'un véhicule (identifiant d'annonce ou NIV), pas une recherche, une liste ou une catégorie.
+ 2) Vérification par le serveur : fiche introuvable (404/410), redirigée vers une recherche ou une liste, ou marquée vendue/expirée → retirée.
+    Les sites qui bloquent les robots (403, Cloudflare, délai) ne peuvent pas être vérifiés : la fiche est gardée si son format est bon.
+ 3) Date affichée de plus de 60 jours → retirée. */
+const MAX_AGE_DAYS = 60;
+const SEARCH_PAGE = /\/(search|recherche|results?|resultats?|srp|listings?|inventaire|inventory|used-cars|vehicules-occasion|occasion|cars|autos?)\/?$|[?&](q|query|keywords?|srt|sort|page|make|model|marque|modele)=|\/b-[^/]*\//i;
+export function isDetailUrl(u) {
+  let x; try { x = new URL(u); } catch (e) { return false; }
+  const h = x.hostname.replace(/^www\./, ''), path = decodeURIComponent(x.pathname + x.search + x.hash);
+  if (!x.pathname || x.pathname === '/') return false;
+  if (/kijiji\.ca$/.test(h)) return /\/v-[^/]+\/.+\/\d{6,}/.test(x.pathname);
+  if (/cargurus\.ca$/.test(h)) return /listing=\d{5,}|\/details\/\d{5,}/.test(path);
+  const id = /\d{6,}/.test(path) || /[A-HJ-NPR-Z0-9]{17}/i.test(path); // identifiant d'annonce ou NIV
+  if (!id) return false;
+  if (SEARCH_PAGE.test(x.pathname + x.search) && !/\d{6,}|[A-HJ-NPR-Z0-9]{17}/i.test(x.pathname)) return false;
+  return true;
+}
+const GONE_TITLE = /(\bvendu\b|\bsold\b|expir|introuvable|not found|n'est plus disponible|n’est plus disponible|no longer available)/i; // dans le titre de la page
+const GONE_PAGE = /(sale pending|vente en attente|n'est plus disponible|n’est plus disponible|no longer available|annonce (a )?expir|listing (has )?expired|(vehicle|listing) (is|has been) (sold|removed)|véhicule (a été )?vendu|cette annonce (a été retirée|n'existe plus|n’existe plus)|page (introuvable|not found))/i;
+async function verifyListing(c) {
+  try {
+    const r = await fetch(c.url, { redirect: 'follow', signal: AbortSignal.timeout(6000),
+      headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', 'accept-language': 'fr-CA,fr;q=0.9,en;q=0.8', accept: 'text/html' } });
+    if (r.status === 404 || r.status === 410) return 'retiree';
+    if (r.url && r.url !== c.url && !isDetailUrl(r.url)) return 'retiree'; // redirigée vers une recherche : annonce retirée
+    if (!r.ok) return 'non_verifiee'; // 403, 429, 5xx : site qui bloque les robots
+    const html = (await r.text()).slice(0, 400000);
+    const t = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const head = t.slice(0, 6000); // le statut « vendu » est en haut de la fiche; plus bas, ce sont souvent d'autres annonces
+    if (GONE_TITLE.test((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '') || GONE_PAGE.test(head)) return 'retiree';
+    if (/captcha|cf-chl|just a moment|access denied/i.test(head)) return 'non_verifiee';
+    return 'active';
+  } catch (e) { return 'non_verifiee'; }
+}
+export async function keepLiveComps(comps) {
+  const now = Date.now();
+  const fmt = comps.filter((c) => c.url && isDetailUrl(c.url) && !(c.date && (now - Date.parse(c.date)) / 864e5 > MAX_AGE_DAYS));
+  const checked = await Promise.all(fmt.map(async (c) => ({ ...c, fiche: await verifyListing(c) })));
+  const kept = checked.filter((c) => c.fiche !== 'retiree');
+  return { comps: kept.slice(0, 10), retirees: comps.length - kept.length };
+}
+
+/** Comparables (cache 3 jours ou recherche). Lève une erreur avec .status en cas d'échec. */
 export async function getMarket({ vin, vehicle = {}, km }) {
   const key = (process.env.ANTHROPIC_API_KEY || '').trim();
   if (!key) { const e = new Error('ANTHROPIC_API_KEY manquante ou vide sur le serveur'); e.status = 500; throw e; }
@@ -84,7 +129,7 @@ export async function getMarket({ vin, vehicle = {}, km }) {
   const kmN = Math.max(0, Math.round(+String(km ?? '').replace(/[^\d]/g, '') || 0));
   if (!vehicle.year || !vehicle.make || !vehicle.model) { const e = new Error('année, marque et modèle requis'); e.status = 400; throw e; }
   // v2 : la version exacte (éditions spéciales) est identifiée par le NIV; les anciennes entrées ne sont plus réutilisées
-  const cacheKey = sq ? `market/v3/${sq}-${Math.floor(kmN / 50000)}.json` : null;
+  const cacheKey = sq ? `market/v4/${sq}-${Math.floor(kmN / 50000)}.json` : null;
   const label = [vehicle.year, vehicle.make, vehicle.model, vehicle.trim].filter(Boolean).join(' ');
   const t0 = Date.now();
   if (cacheKey && process.env.BLOB_READ_WRITE_TOKEN) {
@@ -96,7 +141,10 @@ export async function getMarket({ vin, vehicle = {}, km }) {
     }
   }
   const m = await searchComparables(key, vehicle, kmN, String(vin || '').toUpperCase());
-  const payload = { comps: m.comps, demande: m.demande, version: m.version, special: m.special, fetchedAt: Date.now(), vehicle: label };
+  const live = await keepLiveComps(m.comps);
+  console.log('[market] fiches', { trouvees: m.comps.length, gardees: live.comps.length, retirees: live.retirees, nonVerifiees: live.comps.filter((c) => c.fiche === 'non_verifiee').length });
+  m.comps = live.comps;
+  const payload = { comps: m.comps, retirees: live.retirees, demande: m.demande, version: m.version, special: m.special, fetchedAt: Date.now(), vehicle: label };
   // On ne met en cache qu'un résultat exploitable : sinon le prochain essai refait la recherche.
   if (cacheKey && process.env.BLOB_READ_WRITE_TOKEN && m.comps.length >= 3) {
     try { await put(cacheKey, JSON.stringify(payload), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' }); }

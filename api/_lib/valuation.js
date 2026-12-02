@@ -42,7 +42,7 @@ export function clientView({ calc }) {
 export function internalView({ calc, market, km }) {
   const d = DEMANDE_TXT[market.demande] || DEMANDE_TXT.normale;
   return {
-    comparables: calc.used.map((x) => ({ titre: x.titre, prix: x.prix, km: x.km, ville: x.ville, source: x.source, url: x.url })),
+    comparables: calc.used.map((x) => ({ titre: x.titre, prix: x.prix, km: x.km, ville: x.ville, source: x.source, url: x.url, date: x.date || '', fiche: x.fiche || '' })),
     detail_comparable: calc.retail, recon: calc.spread.amount, spread_pct: calc.spread.pct, demande: market.demande,
     wholesale_base: calc.wholesale_base, ajustements: calc.ajustements, wholesale_final: calc.wholesale_final, fee: calc.fee, offer: calc.offer,
     market_at: market.fetchedAt, excluded: calc.excluded, version_identifiee: market.version || null, edition_speciale: !!market.special,
