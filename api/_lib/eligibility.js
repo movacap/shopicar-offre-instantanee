@@ -13,13 +13,17 @@ const PICKUP = /camionnette|pickup|pick-up/i;
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[\s_]+/g, ' ').trim();
 const squash = (s) => norm(s).replace(/[\s-]/g, '');
 
-/* raison : 'categorie' (catégorie difficile à évaluer), 'etat' (état déclaré à confirmer en photos), 'donnees' (peu de données de marché) */
+/* raison : 'soumission' (modèle de la liste de soumission), 'categorie' (catégorie difficile à évaluer), 'etat' (état déclaré à confirmer en photos), 'donnees' (peu de données de marché) */
 export function fastTrack({ vehicle = {}, answers = {}, calc = {}, market = {}, settings = DEFAULTS }) {
   const S = settings || DEFAULTS;
   const make = norm(vehicle.make), model = norm(vehicle.model), trim = String(vehicle.trim || '');
   const no = (raison, detail) => ({ ok: false, raison, detail });
 
   if (S.pickupsToJulia && (PICKUP.test(vehicle.body || '') || /f-?150|silverado|sierra|ram\b|tacoma|tundra|ridgeline|frontier|colorado|canyon|ranger|maverick|gladiator|santa cruz|cybertruck/i.test(model))) return no('categorie', 'camionnette');
+  // Liste de soumission (Super Admin) : offre initiale affichée, mais jamais acceptée directement; photos + dommages, puis soumissions
+  // des acheteurs (Julia en direct). A priorité sur la liste de confiance.
+  const sub = (S.soumission || {})[make];
+  if (sub && sub.some((m) => squash(model).startsWith(squash(m)))) return no('soumission', 'liste de soumission');
   const list = (S.comfort || {})[make];
   const listed = !!(list && list.some((m) => squash(model).startsWith(squash(m))));
   if (!listed && (S.luxury || []).some((l) => norm(l) === make)) return no('categorie', 'luxe');

@@ -24,6 +24,7 @@ export const DEFAULTS = {
     volkswagen: ['golf', 'jetta'],
     nissan: ['rogue'],
   },
+  soumission: {}, // déc. 2026 : modèles qui affichent l'offre initiale sans acceptation directe → photos + dommages + soumissions des acheteurs (Julia en direct)
   luxury: ['bmw', 'mercedes', 'mercedes-benz', 'audi', 'porsche', 'lexus', 'land rover', 'range rover', 'jaguar', 'maserati', 'genesis', 'cadillac', 'lincoln', 'infiniti', 'acura', 'volvo', 'alfa romeo', 'bentley', 'rolls-royce', 'ferrari', 'lamborghini', 'aston martin', 'mclaren', 'lotus', 'lucid', 'rivian', 'polestar'],
   pickupsToJulia: true,
   requireKnownTrim: true,
@@ -55,9 +56,12 @@ export function sanitize(s = {}) {
     pickupsToJulia: s.pickupsToJulia === undefined ? D.pickupsToJulia : !!s.pickupsToJulia,
     requireKnownTrim: s.requireKnownTrim === undefined ? D.requireKnownTrim : !!s.requireKnownTrim,
     comfort: {},
+    soumission: {},
   };
   const src = s.comfort && typeof s.comfort === 'object' ? s.comfort : D.comfort;
   for (const [make, models] of Object.entries(src).slice(0, 80)) { const k = String(make).trim().toLowerCase(); const m = words(models); if (k && m.length) out.comfort[k] = m; }
+  const srcS = s.soumission && typeof s.soumission === 'object' ? s.soumission : D.soumission;
+  for (const [make, models] of Object.entries(srcS).slice(0, 80)) { const k = String(make).trim().toLowerCase(); const m = words(models); if (k && m.length) out.soumission[k] = m; }
   if (out.maxOffer < out.minOffer) out.maxOffer = out.minOffer;
   for (const [k, lo, hi] of PRICE_KEYS) out[k] = num(s[k], D[k], lo, hi);
   for (const k of ['spreadModelTxt', 'spreadPriceTxt']) out[k] = s[k] === undefined ? D[k] : String(s[k] || '').slice(0, 6000);
