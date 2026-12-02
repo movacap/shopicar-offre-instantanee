@@ -977,8 +977,9 @@ function adminBreakdownHTML(c){ if(!IS_ADMIN) return ''; const v0=c.valuation||{
       ${val.methode_wholesale?`<p class="small" style="margin:0">${esc(val.methode_wholesale)}</p>`:''}
     </div>
     ${val.cbb?`<div class="card"><span class="stat ${val.cbb.hors_limite?'warn':'info'}">Super Admin seulement</span><h3>Canadian Black Book${val.cbb.version?` · ${esc(val.cbb.version)}`:''}</h3>
-      <div class="kv num"><span class="k">Valeur wholesale CBB (version, km et options)</span><span class="v">${money(val.cbb.wholesale_cbb||0)}</span>
-        <span class="k">Écart de notre valeur wholesale avec CBB</span><span class="v" style="color:${val.cbb.hors_limite?'var(--bad)':'inherit'}">${val.cbb.ecart_pct>0?'+':''}${val.cbb.ecart_pct} %${val.cbb.hors_limite?' (hors limite → Julia en direct)':''}</span>
+      <div class="kv num"><span class="k">${val.cbb.type==='tradein'?'Valeur d\'échange CBB':'Valeur wholesale CBB'} (version, km et options)</span><span class="v">${money(val.cbb.valeur_cbb||val.cbb.wholesale_cbb||0)}</span>
+        ${val.cbb.notre_valeur?`<span class="k">${val.cbb.type==='tradein'?'Notre offre avant ajustements d\'état':'Notre valeur wholesale (avec options)'}</span><span class="v">${money(val.cbb.notre_valeur)}</span>`:''}
+        <span class="k">Écart avec CBB</span><span class="v" style="color:${val.cbb.hors_limite?'var(--bad)':'inherit'}">${val.cbb.ecart_pct>0?'+':''}${val.cbb.ecart_pct} %${val.cbb.hors_limite?' (hors limite → Julia en direct)':''}</span>
         ${(val.cbb.options||[]).map(o=>`<span class="k">${esc(o.option)}${o.identifiee_par_niv?' (NIV)':' (déclarée)'}<br><span class="small">CBB ${o.montant_cbb>0?'+':''}${money(o.montant_cbb)}</span></span><span class="v">${o.applique>0?'+':''}${money(o.applique)}</span>`).join('')}</div></div>`:''}
     ${(val.comparables||[]).length?`<div class="card"><span class="stat info">Super Admin seulement</span><h3>Autos comparables à vendre au Québec</h3>
       <div class="kv num">${val.comparables.map(x=>`<span class="k">${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener" style="color:var(--acc)">${esc(x.titre)}</a>`:esc(x.titre)}<br><span class="small">${Number(x.km||0).toLocaleString('fr-CA')} km · ${esc(x.ville||'')}${x.source?' · '+esc(x.source):''}</span></span><span class="v">${money(x.prix||0)}</span>`).join('')}</div>
@@ -1584,7 +1585,7 @@ function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().
       <h3 style="margin-top:10px">Canadian Black Book (options)</h3>
       <p class="muted small" style="margin:0">Nos comparables restent la base du prix. CBB ajuste selon les options de l'auto (identifiées par le NIV ou confirmées par le client) et sert de garde-fou.</p>
       <div class="row">${numF('pf_cbbOptPct','% du montant CBB appliqué par option',d.cbbOptPct,D.cbbOptPct,'Les comparables de la même version ont déjà, en moyenne, une partie de ces options.')}${numF('pf_cbbOptMin','Options à confirmer dès ($)',d.cbbOptMin,D.cbbOptMin,'Les options de moindre valeur ne sont pas demandées au client.')}</div>
-      ${numF('pf_cbbGuardPct','Écart maximum avec la valeur CBB (%)',d.cbbGuardPct,D.cbbGuardPct,'Au-delà, l\'auto passe à Julia en direct au lieu du parcours rapide. 0 = désactivé.')}
+      ${numF('pf_cbbGuardPct','Écart maximum avec la valeur CBB (%)',d.cbbGuardPct,D.cbbGuardPct,'Avec l\'abonnement « Trade », notre offre (avant ajustements d\'état) est comparée à la valeur d\'échange CBB. Au-delà, l\'auto passe à Julia en direct au lieu du parcours rapide. 0 = désactivé.')}
     </div>
     <div class="card"><h3>Règles</h3>
       ${tog('setList','Seulement les modèles de la liste de confiance',d.useComfortList,'Décoché : toutes les marques et modèles passent (sauf luxe et camionnettes), si les seuils sont respectés.')}

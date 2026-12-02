@@ -42,11 +42,11 @@ Démo sans 360inspek : ouvrir l'app avec `?demo=1` (offres simulées +300, +400,
 ## Canadian Black Book (options, option B — nov. 2026)
 Nos comparables restent la base du prix. CBB (`api/_lib/cbb.js`) sert à :
 1. **Options** : à l'écran « Votre véhicule », l'équipement identifié par le NIV est affiché (✓) et les options de valeur notable (≥ 300 $, réglable) sont à cocher par le client. Chaque option est ajoutée à l'offre à 50 % du montant CBB (réglable) : les comparables de la même version en ont déjà une partie. Le client voit les options dans « Voir les détails de mon offre », jamais les montants CBB.
-2. **Garde-fou** : si notre valeur wholesale (avec options) s'écarte de plus de 15 % (réglable, 0 = désactivé) de la valeur wholesale CBB (même version, km et options), l'auto passe à Julia en direct au lieu du parcours rapide.
+2. **Garde-fou** : si on s'écarte de plus de 15 % (réglable, 0 = désactivé) de la valeur CBB (même version, km, région et options), l'auto passe à Julia en direct au lieu du parcours rapide. Avec un abonnement wholesale, on compare notre valeur wholesale; avec l'abonnement actuel « Shopicar_API_Trade » (valeurs d'échange seulement), on compare notre offre avant ajustements d'état (wholesale moins frais) à la valeur d'échange CBB `adjusted_tradein_avg`.
 Réglages : Super Admin → Réglages → « Canadian Black Book (options) ». Détail par dossier : carte « Canadian Black Book » du calcul Super Admin.
 **Inactif tant que `CBB_API_URL` n'est pas défini dans Vercel** (l'app fonctionne alors comme avant). Variables :
-- `CBB_API_URL` : gabarit, ex. `https://…/UsedVehicle/VIN/{vin}?mileage={km}&province={province}`
-- `CBB_USERNAME` + `CBB_PASSWORD` (Basic), ou `CBB_API_KEY` (+ `CBB_API_KEY_HEADER`, par défaut `Authorization: Bearer`)
+- `CBB_API_URL` : gabarit, `https://service.canadianblackbook.com/UsedCarWS/CanUsedAPI/UsedVehicle/VIN/{vin}?kilometres={km}&province={province}&country=C`
+- `CBB_USERNAME` + `CBB_PASSWORD` (Basic; ou autorisation par adresse IP dans le Developer Portal, inutilisable avec les IP dynamiques de Vercel), ou `CBB_API_KEY` (+ `CBB_API_KEY_HEADER`, par défaut `Authorization: Bearer`)
 - `CBB_PROVINCE` (par défaut `QC`)
 Vérification à l'activation : `GET /api/cbb?vin=…&km=…` avec l'en-tête `x-admin-key` affiche la réponse brute de CBB et la lecture normalisée (versions, valeur wholesale, options et montants). Valeurs CBB mises en cache 24 h (Vercel Blob).
 

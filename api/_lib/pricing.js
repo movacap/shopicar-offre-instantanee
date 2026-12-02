@@ -182,9 +182,13 @@ export function computeOffer({ market, vehicle, answers, options = null }, P = P
   const wholesale_base = source === 'offres' ? bids.wholesale : source === 'mixte' ? r((bids.wholesale + fromComps) / 2, 50) : fromComps;
   // Options (CBB) d'abord, puis l'état déclaré. options = résultat de cbbAdjust (api/_lib/cbb.js) ou null.
   const ajustements = [...((options && options.lignes) || []), ...conditionAdjustments(answers, wholesale_base, P)];
-  // Garde-fou CBB : notre valeur wholesale (avec options) comparée à la valeur wholesale CBB (même version, km et options)
-  const ours = wholesale_base + ((options && options.total) || 0);
-  const cbb = options && options.cbbWholesale ? { version: options.version || null, wholesale: options.cbbWholesale, ecart_pct: Math.round(((ours - options.cbbWholesale) / options.cbbWholesale) * 1000) / 10 } : null;
+  // Garde-fou CBB (même version, km, région et options), avant les ajustements d'état déclarés :
+  // - valeur wholesale CBB → comparée à notre valeur wholesale;
+  // - valeur d'échange CBB (abonnement « Trade ») → comparée à notre offre (wholesale moins les frais Shopicar), l'équivalent d'une valeur d'échange.
+  const oursW = wholesale_base + ((options && options.total) || 0);
+  const kind = options && options.cbbKind === 'tradein' ? 'tradein' : 'wholesale';
+  const ours = kind === 'tradein' ? oursW - feeFor(oursW, P) : oursW;
+  const cbb = options && options.cbbValue ? { version: options.version || null, type: kind, valeur: options.cbbValue, notre: Math.round(ours), ecart_pct: Math.round(((ours - options.cbbValue) / options.cbbValue) * 1000) / 10 } : null;
   if (cbb) cbb.hors_limite = !!P.CBB_GUARD_PCT && Math.abs(cbb.ecart_pct) > P.CBB_GUARD_PCT;
   const wholesale_final = Math.max(0, wholesale_base + ajustements.reduce((s, x) => s + x.montant, 0));
   const fee = feeFor(wholesale_final, P);

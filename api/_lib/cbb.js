@@ -5,12 +5,16 @@
 // Inactif tant que CBB_API_URL n'est pas défini dans Vercel : l'app fonctionne alors exactement comme avant.
 //
 // Variables Vercel :
-//   CBB_API_URL       gabarit de l'URL, ex. https://…/UsedVehicle/VIN/{vin}?mileage={km}&province={province}
+//   CBB_API_URL       gabarit de l'URL, ex. https://service.canadianblackbook.com/UsedCarWS/CanUsedAPI/UsedVehicle/VIN/{vin}?kilometres={km}&province={province}&country=C
 //                     ({vin}, {km} et {province} sont remplacés; sans {vin}, ?vin=… est ajouté)
 //   CBB_USERNAME + CBB_PASSWORD   authentification Basic
 //   ou CBB_API_KEY (+ CBB_API_KEY_HEADER, par défaut « Authorization » → « Bearer <clé> »)
 //   CBB_PROVINCE      par défaut QC
-// La lecture de la réponse est tolérante (noms de champs Black Book usuels). Vérifier avec /api/cbb?vin=… (Super Admin)
+// Réponse CBB (Canadian Used Car Web API, vérifiée le 2 déc. 2026) : used_vehicles.used_vehicle_list[], une entrée par version.
+// Selon l'abonnement, les valeurs sont wholesale (*_whole_avg) ou d'échange (*_tradein_avg). Le compte Shopicar_API_Trade
+// donne les valeurs d'échange : les champs wholesale reviennent null. adjusted_*_avg inclut déjà km, région et options « auto ».
+// add_deduct_list[] : { uoc, name, avg, auto: Y|N|M|D } (Y/M/D = déjà inclus dans adjusted_*).
+// La lecture de la réponse reste tolérante. Vérifier avec /api/cbb?vin=… (Super Admin)
 // dès que l'accès est actif : la réponse brute et la lecture normalisée y sont affichées côte à côte.
 import { get, put } from '@vercel/blob';
 
@@ -20,7 +24,7 @@ export const cbbEnabled = () => !!String(process.env.CBB_API_URL || '').trim();
 
 const num = (v) => { if (v === null || v === undefined || v === '') return null; const n = Number(String(v).replace(/[^\d.-]/g, '')); return Number.isFinite(n) ? n : null; };
 const first = (o, keys) => { for (const k of keys) { const n = num(o && o[k]); if (n !== null) return n; } return null; };
-const yes = (v) => v === true || /^(y|yes|true|1|oui)$/i.test(String(v ?? '').trim());
+const yes = (v) => v === true || /^(y|yes|true|1|oui|m|d)$/i.test(String(v ?? '').trim()); // CBB : Y, M et D = déjà appliqué
 
 function buildRequest(vin, km) {
   const tpl = String(process.env.CBB_API_URL || '').trim();
@@ -59,13 +63,20 @@ export function normalizeCbb(j) {
       auto: yes(o.auto ?? o.vin_decoded ?? o.selected ?? o.is_auto ?? o.included),
       amount: Math.round(first(o, ['whole_avg', 'wholesale_avg', 'avg', 'average', 'wholesale', 'whole_average', 'amount', 'value']) ?? 0),
     })).filter((o) => o.code && o.name);
-    const base = first(x, ['base_whole_avg', 'whole_avg', 'wholesale_avg', 'base_wholesale_avg', 'wholesale_average', 'wholesale']) ?? (x.wholesale && first(x.wholesale, ['avg', 'average']));
+    const baseW = first(x, ['base_whole_avg', 'whole_avg', 'wholesale_avg', 'base_wholesale_avg', 'wholesale_average', 'wholesale']) ?? (x.wholesale && first(x.wholesale, ['avg', 'average']));
+    const baseT = first(x, ['base_tradein_avg']);
+    const kind = baseW ? 'wholesale' : baseT ? 'tradein' : null; // valeur de gros si l'abonnement la donne, sinon valeur d'échange
+    const base = baseW || baseT;
+    const sfx = kind === 'tradein' ? 'tradein_avg' : 'whole_avg';
     return {
+      kind,
+      adjusted: Math.round(first(x, [`adjusted_${sfx}`]) ?? 0) || null, // km + région + options auto déjà inclus
       uvc: String(x.uvc ?? x.id ?? '').slice(0, 30),
       series: String(x.series ?? x.trim ?? '').trim().slice(0, 60),
       style: String(x.style ?? x.body_style ?? '').trim().slice(0, 60),
       wholesale: base ? Math.round(base) : null,
-      kmAdj: Math.round(first(x, ['mileage_whole_avg', 'mileage_adjustment_avg', 'mileage_adj_avg', 'mileage_wholesale_avg']) ?? 0),
+      kmAdj: Math.round(first(x, [`mileage_${sfx}`, 'mileage_adjustment_avg', 'mileage_adj_avg', 'mileage_wholesale_avg']) ?? 0),
+      regional: Math.round(first(x, [`regional_${sfx}`]) ?? 0),
       options,
     };
   }).filter((t) => t.series || t.wholesale);
@@ -77,7 +88,7 @@ export async function getCbb(vin, km, { raw = false } = {}) {
   if (!cbbEnabled()) return null;
   const v = String(vin || '').toUpperCase().replace(/[^A-HJ-NPR-Z0-9]/g, ''); if (v.length !== 17) return null;
   const kmN = Math.max(0, Math.round(+String(km ?? '').replace(/[^\d]/g, '') || 0));
-  const path = `cbb/v1/${v}-${Math.floor(kmN / 5000)}.json`;
+  const path = `cbb/v2/${v}-${Math.floor(kmN / 5000)}.json`;
   if (!raw && process.env.BLOB_READ_WRITE_TOKEN) {
     try { const r = await get(path, { access: 'private', useCache: false }); if (r && r.stream) { const hit = await new Response(r.stream).json(); if (Date.now() - hit.at < TTL_MS) return hit.data; } } catch (e) { /* pas en cache */ }
   }
@@ -131,13 +142,16 @@ export function clientOptions(t, minAmount) {
  * Retour : lignes pour les ajustements (libellé client) + valeur wholesale CBB complète (base + km + options à 100 %) pour le garde-fou.
  */
 export function cbbAdjust(t, chosenCodes, { optPct = 50, minAmount = 300 } = {}) {
-  if (!t) return { lignes: [], total: 0, cbbWholesale: null, details: [] };
+  if (!t) return { lignes: [], total: 0, cbbValue: null, cbbKind: null, details: [] };
   const chosen = new Set((Array.isArray(chosenCodes) ? chosenCodes : []).map(String));
   const applied = t.options.filter((o) => o.amount && (o.auto || (chosen.has(o.code) && o.amount >= minAmount)));
   const r50 = (n) => Math.round(n / 50) * 50;
   const details = applied.map((o) => ({ code: o.code, name: o.name, auto: o.auto, cbb: o.amount, applique: r50(o.amount * optPct / 100) }));
   const lignes = details.filter((d) => d.applique).map((d) => ({ libelle: `${optionLabel(d.name)}${d.auto ? ' (identifié par le NIV)' : ''}`, montant: d.applique, option: true }));
   const total = lignes.reduce((s, x) => s + x.montant, 0);
-  const cbbWholesale = t.wholesale ? Math.round(t.wholesale + (t.kmAdj || 0) + applied.reduce((s, o) => s + o.amount, 0)) : null;
-  return { lignes, total, cbbWholesale, details };
+  // Valeur CBB complète pour le garde-fou (options à 100 %) : adjusted_* (km, région, options auto) + options confirmées par le client
+  const declared = applied.filter((o) => !o.auto).reduce((s, o) => s + o.amount, 0);
+  const cbbValue = t.adjusted ? Math.round(t.adjusted + declared)
+    : t.wholesale ? Math.round(t.wholesale + (t.kmAdj || 0) + (t.regional || 0) + applied.reduce((s, o) => s + o.amount, 0)) : null;
+  return { lignes, total, cbbValue, cbbKind: t.kind || 'wholesale', details };
 }
