@@ -22,6 +22,10 @@ export const PRICING = {
   SPREAD_RECENT_YEARS: 4, SPREAD_PCT_RECENT: { forte: 8, normale: 10, faible: 13 },
   // Offres réelles des acheteurs du réseau (360inspek) : elles priment sur le calcul détail → wholesale dès qu'il y en a assez
   BIDS_MIN: 3, BIDS_BLEND_MIN: 2,
+  // Déc. 2026 : contrôle des offres réseau. Une offre est retirée si : autre version connue que celle du véhicule,
+  // plus d'un an d'écart, ou à plus de BID_MAX_GAP_PCT % de notre calcul par comparables (ou de la valeur CBB s'il manque de comparables).
+  // Avec 2 offres seulement (« mixte »), elles comptent pour BID_BLEND_WEIGHT % au lieu de 50 %.
+  BID_MAX_GAP_PCT: 25, BID_BLEND_WEIGHT: 33,
   SPREAD_OLD_YEARS: 8, SPREAD_OLD_PCT: 2,       // +2 points dès 8 ans
   SPREAD_HIGH_KM: 200000, SPREAD_HIGH_KM_PCT: 2, // +2 points dès 200 000 km
   SPREAD_MIN: 3000,            // profit minimum en dollars, même pour une auto bon marché
@@ -90,6 +94,25 @@ export function retailFromComps(comps, subject, P = PRICING) {
     nExact: used.filter((c) => c.niveau === 0 && (!c.annee || !year || +c.annee === year)).length,
     nVoisines: used.filter((c) => c.niveau !== 0).length,
     nAnnees: used.filter((c) => c.annee && year && +c.annee !== year).length };
+}
+
+/** Contrôle des offres réseau avant le calcul : autre version, autre année (plus de ±1) ou trop loin de la référence → retirée. */
+const sqz = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+export function checkBids(bids, vehicle = {}, ref = null, P = PRICING) {
+  const kept = [], rejected = [];
+  const vt = sqz(vehicle.trim), year = +vehicle.year || 0;
+  for (const b of bids || []) {
+    if (!(+b.amount > 2000)) continue;
+    const bt = sqz(b.trim);
+    let raison = '';
+    if (vt && bt && !(bt === vt || bt.startsWith(vt) || vt.startsWith(bt))) raison = `autre version (${b.trim})`;
+    else if (year && b.year && Math.abs(+b.year - year) > 1) raison = `autre année (${b.year})`;
+    else if (ref && ref.valeur && Math.abs(+b.amount - ref.valeur) / ref.valeur * 100 > (P.BID_MAX_GAP_PCT ?? 25))
+      raison = `${Math.round((+b.amount - ref.valeur) / ref.valeur * 100)} % vs ${ref.nom} (${Math.round(ref.valeur)} $)`;
+    if (raison) rejected.push({ annee: b.year, version: b.trim, km: b.km, offre: +b.amount, date: b.at, raison });
+    else kept.push(b);
+  }
+  return { kept, rejected };
 }
 
 /** Valeur wholesale tirée des offres réelles des acheteurs : chaque offre ajustée à l'année et au km du véhicule, puis médiane. */
@@ -199,14 +222,20 @@ export function computeOffer({ market, vehicle, answers, options = null }, P = P
   const km = +answers.km || 0;
   const comps = retailFromComps(market.comps, { year: vehicle.year, km }, P);
   const { retail, used, excluded } = comps;
-  const bids = wholesaleFromBids(market.bids, { year: vehicle.year, km }, P);
-  const nb = bids.used.length;
-  if (!retail && nb < P.BIDS_MIN) return null;
   const spread = retail ? spreadFor(retail, { demande: market.demande, year: vehicle.year, km, make: vehicle.make, model: vehicle.model, nComps: used.length }, P, now) : { pct: 0, amount: 0 };
   const fromComps = retail ? r(retail - spread.amount, 50) : 0;
+  // Offres réseau contrôlées (déc. 2026) : même version, ±1 an, pas trop loin de notre calcul ou de CBB
+  const ref = fromComps && used.length >= P.MIN_COMPS ? { valeur: fromComps, nom: 'calcul par comparables' }
+    : options && options.cbbValue ? { valeur: options.cbbKind === 'tradein' ? options.cbbValue + feeFor(options.cbbValue, P) : options.cbbValue, nom: 'valeur CBB' }
+    : fromComps ? { valeur: fromComps, nom: 'calcul par comparables' } : null;
+  const checked = checkBids(market.bids, vehicle, ref, P);
+  const bids = wholesaleFromBids(checked.kept, { year: vehicle.year, km }, P);
+  const nb = bids.used.length;
+  if (!retail && nb < P.BIDS_MIN) return null;
   // Source : offres réelles (3+), moyenne offres réelles + comparables (2), sinon comparables seulement
   const source = nb >= P.BIDS_MIN ? 'offres' : nb >= P.BIDS_BLEND_MIN && fromComps ? 'mixte' : 'comparables';
-  const wholesale_base = source === 'offres' ? bids.wholesale : source === 'mixte' ? r((bids.wholesale + fromComps) / 2, 50) : fromComps;
+  const wB = (P.BID_BLEND_WEIGHT ?? 33) / 100;
+  const wholesale_base = source === 'offres' ? bids.wholesale : source === 'mixte' ? r(bids.wholesale * wB + fromComps * (1 - wB), 50) : fromComps;
   // Options (CBB) d'abord, puis l'état déclaré. options = résultat de cbbAdjust (api/_lib/cbb.js) ou null.
   const ajustements = [...((options && options.lignes) || []), ...conditionAdjustments(answers, wholesale_base, P)];
   // Garde-fou CBB (même version, km, région et options), avant les ajustements d'état déclarés :
@@ -220,7 +249,7 @@ export function computeOffer({ market, vehicle, answers, options = null }, P = P
   const wholesale_final = Math.max(0, wholesale_base + ajustements.reduce((s, x) => s + x.montant, 0));
   const fee = feeFor(wholesale_final, P);
   const offer = Math.max(0, Math.floor((wholesale_final - fee) / 25) * 25);
-  return { cbb, options: options ? options.details : [], retail, used, excluded, spread, wholesale_comps: fromComps, bids: bids.used, wholesale_bids: bids.wholesale, source, wholesale_base, ajustements, wholesale_final, fee, offer, compsInfo: { nExact: comps.nExact || 0, nVoisines: comps.nVoisines || 0, nAnnees: comps.nAnnees || 0, kmSkipped: !!comps.kmSkipped },
+  return { cbb, options: options ? options.details : [], retail, used, excluded, spread, wholesale_comps: fromComps, bids: bids.used, wholesale_bids: bids.wholesale, source, wholesale_base, ajustements, wholesale_final, fee, offer, bids_retirees: checked.rejected, bid_weight_pct: Math.round(wB * 100), compsInfo: { nExact: comps.nExact || 0, nVoisines: comps.nVoisines || 0, nAnnees: comps.nAnnees || 0, kmSkipped: !!comps.kmSkipped },
     // Une annonce unique trop loin en km ne suffit jamais pour une offre directe
     enough: (used.length >= P.MIN_COMPS && !comps.kmSkipped) || nb >= P.BIDS_MIN };
 }
