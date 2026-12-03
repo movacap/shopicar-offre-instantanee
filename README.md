@@ -9,6 +9,8 @@ Projet indépendant : aucun lien avec HomPilot ni avec l'infrastructure de Julia
 - `api/ai.js` : fonction serverless qui appelle l'API Anthropic (décodage NIV, lecture de photo, chat « Julia » de l'app)
 - `api/estimate.js` : estimation sur le serveur. Au client : l'offre, l'offre avant ajustements et les ajustements d'état déclarés seulement. Marge, valeur wholesale, frais et comparables : seulement au Super Admin (`?admin=<clé>`, en-tête x-admin-key) et à la fiche 360inspek.
 - `api/market.js` (Super Admin seulement) et `api/_lib/market.js` : annonces comparables au Québec (recherche web AI), mises en cache 7 jours dans Vercel Blob (store privé `shopicar-market-cache`), clé = squish VIN + tranche de 50 000 km
+  - Déc. 2026 : objectif 10 à 15 annonces. L'AI fait plusieurs recherches (CarGurus, AutoHebdo, AutoTrader, Otogo, Kijiji, concessionnaires), ouvre les pages de résultats avec `web_fetch` et suit chaque annonce jusqu'à sa fiche. Fiches de concessionnaires identifiées par numéro de stock acceptées.
+  - Ordre : même version et même année (poids double) → versions voisines même moteur (`niveau` ±1/±2, ajustées de `TRIM_STEP_PCT` = 5 % par niveau) → années ±1 seulement si moins de `TARGET_COMPS` = 6. Valeurs aberrantes (±20 % de la médiane) retirées dès 3 annonces. Une annonce unique à plus de 30 000 km d'écart n'est jamais ajustée au km et l'offre passe à validation.
 - `api/_lib/pricing.js` : calcul de l'offre (sur le serveur seulement) 100 % déterministe (aucune AI) : médiane des comparables ajustées au km, écart détail→wholesale selon la demande/l'âge/le km, barème fixe d'état selon les réponses, frais Shopicar
 
 ## Paramètres (objet `PRICING` dans api/_lib/pricing.js)

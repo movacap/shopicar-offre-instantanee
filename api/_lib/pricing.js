@@ -8,7 +8,14 @@ export const PRICING = {
   KM_PCT_PER_10K: 2,           // ajustement de kilométrage : 2 % du prix par 10 000 km d'écart
   KM_ADJ_CAP_PCT: 15,          // plafond de l'ajustement de km par annonce
   YEAR_PCT: 8,                 // annonce d'une année voisine : 8 % par année d'écart
-  OUTLIER_PCT: 20,             // annonces à plus de 20 % de la médiane retirées
+  OUTLIER_PCT: 20,             // annonces à plus de 20 % de la médiane retirées (dès 3 annonces)
+  // Déc. 2026 : viser au moins TARGET_COMPS annonces de la même année avant d'ajouter les années voisines (±1)
+  TARGET_COMPS: 6,
+  // Versions voisines (même moteur, même traction) : TRIM_STEP_PCT % par niveau de finition d'écart (ex. Big Bend → Base : −5 %),
+  // jamais plus de TRIM_MAX_STEPS niveaux. Une annonce de la même version exacte compte EXACT_WEIGHT fois dans la médiane.
+  TRIM_STEP_PCT: 5, TRIM_MAX_STEPS: 2, EXACT_WEIGHT: 2,
+  // Une annonce unique à plus de KM_SINGLE_MAX_GAP km d'écart n'est jamais ajustée au km (rien pour valider l'ajustement)
+  KM_SINGLE_MAX_GAP: 30000,
   // Écart détail → wholesale (marge, remise en état, certification, frais de vente du concessionnaire)
   SPREAD_PCT: { forte: 12, normale: 15, faible: 19 },
   // Autos récentes (4 ans ou moins) : les concessionnaires paient plus près du détail (ex. Model Y 2023 payé 41 500 $ pour ~43 000 $ au détail)
@@ -38,32 +45,51 @@ export const PRICING = {
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const r = (n, step) => Math.round(n / step) * step;
 
-/** Prix de détail d'un exemplaire en bon état moyen, au kilométrage exact du véhicule. */
+/** Médiane pondérée : chaque annonce compte « poids » fois. */
+const wmedian = (items) => { const s = [...items].sort((a, b) => a.v - b.v); const tot = s.reduce((t, x) => t + x.w, 0); let acc = 0;
+  for (let i = 0; i < s.length; i++) { acc += s[i].w; if (acc > tot / 2) return s[i].v; if (acc === tot / 2) return (s[i].v + s[i + 1].v) / 2; } return s.length ? s[s.length - 1].v : 0; };
+
+/** Prix de détail d'un exemplaire en bon état moyen, au kilométrage exact du véhicule.
+ *  Déc. 2026 : même version d'abord (poids double), versions voisines ajustées, années ±1 seulement s'il manque d'annonces,
+ *  valeurs aberrantes retirées avant la médiane, aucune annonce unique ajustée de plus de 30 000 km. */
 export function retailFromComps(comps, subject, P = PRICING) {
   const year = +subject.year || 0, km = +subject.km || 0;
-  const all = (comps || []).filter((c) => +c.prix > 1000);
+  const target = P.TARGET_COMPS || 6, maxSteps = P.TRIM_MAX_STEPS ?? 2;
+  const all = (comps || []).filter((c) => +c.prix > 1000 && Math.abs(+c.niveau || 0) <= maxSteps);
   // Annonces hors Québec (ex. « Edmonton, AB ») retirées dès qu'il reste au moins MIN_COMPS annonces au Québec
   const OUT_QC = /\b(AB|BC|ON|MB|SK|NS|NB|NL|PE|PEI|YT|NT|NU|Alberta|Ontario|Colombie|British Columbia|Manitoba|Saskatchewan|Nouvelle-[ÉE]cosse|Nova Scotia|Nouveau-Brunswick|New Brunswick|Terre-Neuve|Newfoundland)\b/i;
   const qc = all.filter((c) => !OUT_QC.test(String(c.ville || '')));
   const valid = qc.length >= P.MIN_COMPS ? qc : all;
   const same = valid.filter((c) => !c.annee || !year || +c.annee === year);
-  const pool = same.length >= P.MIN_COMPS ? same : valid.filter((c) => !c.annee || !year || Math.abs(+c.annee - year) <= 1);
+  // Années voisines (±1) seulement si la même année n'atteint pas l'objectif
+  const pool = same.length >= target ? same : valid.filter((c) => !c.annee || !year || Math.abs(+c.annee - year) <= 1);
+  const single = pool.length === 1;
+  let kmSkipped = false;
   const adjusted = pool.map((c) => {
-    let prix = +c.prix;
+    const prix = +c.prix, niveau = Math.round(+c.niveau || 0);
     const yearAdj = c.annee && year ? (year - +c.annee) * (P.YEAR_PCT / 100) * prix : 0;
+    // Version voisine : +1 = mieux équipée → on enlève TRIM_STEP_PCT % par niveau; −1 = moins équipée → on ajoute
+    const trimAdj = -niveau * ((P.TRIM_STEP_PCT ?? 5) / 100) * prix;
     let kmAdj = 0;
     if (+c.km > 0 && km > 0) {
-      kmAdj = ((+c.km - km) / 10000) * (P.KM_PCT_PER_10K / 100) * prix;
-      const cap = (P.KM_ADJ_CAP_PCT / 100) * prix;
-      kmAdj = Math.max(-cap, Math.min(cap, kmAdj));
+      if (single && Math.abs(+c.km - km) > (P.KM_SINGLE_MAX_GAP ?? 30000)) kmSkipped = true;
+      else {
+        kmAdj = ((+c.km - km) / 10000) * (P.KM_PCT_PER_10K / 100) * prix;
+        const cap = (P.KM_ADJ_CAP_PCT / 100) * prix;
+        kmAdj = Math.max(-cap, Math.min(cap, kmAdj));
+      }
     }
-    return { ...c, ajuste: Math.round(prix + yearAdj + kmAdj) };
+    return { ...c, niveau, ajuste: Math.round(prix + yearAdj + trimAdj + kmAdj), poids: niveau === 0 ? (P.EXACT_WEIGHT ?? 2) : 1 };
   });
-  if (!adjusted.length) return { retail: 0, used: [], excluded: all.length };
-  const m = median(adjusted.map((c) => c.ajuste));
-  const kept = adjusted.length >= 4 ? adjusted.filter((c) => Math.abs(c.ajuste - m) <= (P.OUTLIER_PCT / 100) * m) : adjusted;
+  if (!adjusted.length) return { retail: 0, used: [], excluded: all.length, kmSkipped };
+  // Valeurs aberrantes retirées AVANT la médiane finale, dès 3 annonces
+  const m = wmedian(adjusted.map((c) => ({ v: c.ajuste, w: c.poids })));
+  const kept = adjusted.length >= 3 ? adjusted.filter((c) => Math.abs(c.ajuste - m) <= (P.OUTLIER_PCT / 100) * m) : adjusted;
   const used = kept.length ? kept : adjusted;
-  return { retail: r(median(used.map((c) => c.ajuste)), 100), used, excluded: all.length - used.length };
+  return { retail: r(wmedian(used.map((c) => ({ v: c.ajuste, w: c.poids }))), 100), used, excluded: (comps || []).length - used.length, kmSkipped,
+    nExact: used.filter((c) => c.niveau === 0 && (!c.annee || !year || +c.annee === year)).length,
+    nVoisines: used.filter((c) => c.niveau !== 0).length,
+    nAnnees: used.filter((c) => c.annee && year && +c.annee !== year).length };
 }
 
 /** Valeur wholesale tirée des offres réelles des acheteurs : chaque offre ajustée à l'année et au km du véhicule, puis médiane. */
@@ -171,7 +197,8 @@ export function feeFor(w, P = PRICING) {
 /** Offre complète à partir du marché (comparables + demande) et des réponses. */
 export function computeOffer({ market, vehicle, answers, options = null }, P = PRICING, now = new Date()) {
   const km = +answers.km || 0;
-  const { retail, used, excluded } = retailFromComps(market.comps, { year: vehicle.year, km }, P);
+  const comps = retailFromComps(market.comps, { year: vehicle.year, km }, P);
+  const { retail, used, excluded } = comps;
   const bids = wholesaleFromBids(market.bids, { year: vehicle.year, km }, P);
   const nb = bids.used.length;
   if (!retail && nb < P.BIDS_MIN) return null;
@@ -193,5 +220,7 @@ export function computeOffer({ market, vehicle, answers, options = null }, P = P
   const wholesale_final = Math.max(0, wholesale_base + ajustements.reduce((s, x) => s + x.montant, 0));
   const fee = feeFor(wholesale_final, P);
   const offer = Math.max(0, Math.floor((wholesale_final - fee) / 25) * 25);
-  return { cbb, options: options ? options.details : [], retail, used, excluded, spread, wholesale_comps: fromComps, bids: bids.used, wholesale_bids: bids.wholesale, source, wholesale_base, ajustements, wholesale_final, fee, offer, enough: used.length >= P.MIN_COMPS || nb >= P.BIDS_MIN };
+  return { cbb, options: options ? options.details : [], retail, used, excluded, spread, wholesale_comps: fromComps, bids: bids.used, wholesale_bids: bids.wholesale, source, wholesale_base, ajustements, wholesale_final, fee, offer, compsInfo: { nExact: comps.nExact || 0, nVoisines: comps.nVoisines || 0, nAnnees: comps.nAnnees || 0, kmSkipped: !!comps.kmSkipped },
+    // Une annonce unique trop loin en km ne suffit jamais pour une offre directe
+    enough: (used.length >= P.MIN_COMPS && !comps.kmSkipped) || nb >= P.BIDS_MIN };
 }

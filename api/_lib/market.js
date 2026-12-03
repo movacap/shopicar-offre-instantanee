@@ -35,44 +35,60 @@ ${car} | ${v.body || ''} | ${v.engine || ''} | ${v.drivetrain || ''} | environ $
 - Cherche d'abord les 8 premiers caractères du NIV (« ${String(vin).slice(0, 8)} ») avec l'année pour confirmer la version exacte : édition spéciale ou limitée (ex. MINI John Cooper Works GP, Honda Civic Type R, Ford Raptor, Toyota TRD Pro, Porsche GT3, etc.), version haute performance ou version courante.` : ''}
 - Ne change jamais la marque, le modèle ni l'année. Si rien ne confirme une édition particulière, garde la version donnée.
 
-ÉTAPE 2 : ANNONCES COMPARABLES
-- Même marque, même modèle, même génération, MÊME VERSION EXACTE (étape 1) et MÊME ANNÉE (${v.year}). Seulement s'il y en a moins de 4, ajoute l'année ${+v.year - 1} ou ${+v.year + 1}.
-- Une édition spéciale ou limitée se compare SEULEMENT à la même édition, jamais à la version courante. S'il y en a moins de 3 au Québec, élargis au reste du Canada et indique la province dans "ville".
-- Motorisation et traction identiques ou les plus proches possible.
-- Kilométrage le plus proche possible de ${km} km.
-- Sources : concessionnaires, AutoHebdo, CarGurus, Kijiji Autos, AutoTrader. Prix affichés en dollars canadiens, avant taxes.
-- CHAQUE annonce doit avoir dans "url" l'adresse de SA PROPRE FICHE (page de détail de ce véhicule précis), jamais une page de résultats de recherche, une liste d'inventaire, une catégorie ou la page d'accueil d'un concessionnaire. Sans fiche, n'inclus pas l'annonce.
+ÉTAPE 2 : TROUVER BEAUCOUP D'ANNONCES (objectif : 10 à 15, jamais moins de 6 si le marché en a)
+- Fais PLUSIEURS recherches, une par source : CarGurus, AutoHebdo, AutoTrader, Otogo, Kijiji Autos, et les inventaires des concessionnaires du Québec (Ford, Toyota, etc. et concessionnaires multimarques). Varie les mots (« ${v.make} ${v.model} ${v.year} à vendre Québec », « ${v.model} ${v.year} usagé », « ${v.model} ${v.trim || ''} ${v.year} »).
+- Les résultats de recherche sont souvent des PAGES DE RÉSULTATS (listes de plusieurs autos). OUVRE ces pages avec web_fetch, lis chaque annonce de la liste, puis suis le lien de chaque annonce jusqu'à SA FICHE (page de détail du véhicule) et ouvre-la pour confirmer prix, km, version et qu'elle est encore à vendre.
+- Ne t'arrête pas à 1 ou 2 annonces : continue tant que tu n'as pas au moins 10 annonces ou que tu n'as pas vérifié toutes les sources.
+
+ÉTAPE 3 : QUELLES ANNONCES GARDER, dans cet ordre
+a) MÊME VERSION EXACTE (étape 1), même année (${v.year}) : "niveau_version": 0. Toujours en priorité.
+b) S'il y en a moins de 6 : ajoute les VERSIONS VOISINES du même modèle et de la même année, avec le MÊME MOTEUR et la même traction (ex. pour une version de base : la version juste au-dessus). "niveau_version" = nombre de niveaux de finition d'écart : +1 = un niveau au-dessus (mieux équipée), -1 = un niveau en dessous, +2 / -2 au maximum. Jamais une version avec un autre moteur ni une édition spéciale ou de performance.
+c) Seulement s'il y en a encore moins de 6 : ajoute l'année ${+v.year - 1} ou ${+v.year + 1} (même version d'abord, puis versions voisines).
+- Une édition spéciale ou limitée se compare SEULEMENT à la même édition, jamais à une autre version. S'il y en a moins de 3 au Québec, élargis au reste du Canada et indique la province dans "ville".
+- Kilométrage le plus proche possible de ${km} km, mais garde aussi les annonces plus loin en km : le serveur les ajuste.
+- Prix affichés en dollars canadiens, avant taxes.
+- CHAQUE annonce doit avoir dans "url" l'adresse de SA PROPRE FICHE (page de détail de ce véhicule précis), jamais une page de résultats de recherche, une liste d'inventaire, une catégorie ou la page d'accueil d'un concessionnaire. Si tu as trouvé l'annonce dans une liste, ouvre la liste et prends le lien de sa fiche.
 - Seulement des annonces ACTIVES et RÉCENTES : véhicule encore à vendre (jamais « vendu », « sold », « vente en attente », « annonce expirée » ou « n'est plus disponible »), publiée ou mise à jour dans les 60 derniers jours. Indique la date de publication ou de mise à jour dans "date" (AAAA-MM-JJ) si elle est affichée, sinon "".
-- Rapporte les annonces telles qu'elles sont : n'invente rien, ne calcule aucun prix, ne fais aucune moyenne. Retiens 6 à 12 annonces (certaines seront retirées si leur fiche n'est plus active).
+- Une même auto (même NIV ou même concessionnaire, prix et km) annoncée sur plusieurs sites ne compte qu'une fois.
+- Rapporte les annonces telles qu'elles sont : n'invente rien, ne calcule aucun prix, ne fais aucune moyenne, n'ajuste rien (le serveur ajuste version, année et km).
 - "demande" : vitesse de revente de ce modèle au Québec (forte = se revend très vite, ex. RAV4, Civic, Tacoma; faible = lent, ex. luxe qui se déprécie vite, modèle peu demandé). Un véhicule électrique populaire et récent (ex. Tesla Model Y, Model 3) n'est PAS « faible ».
 
 Termine par UN SEUL objet JSON valide, rien après :
-{"version_identifiee":"","edition_speciale":false,"comparables":[{"titre":"","annee":0,"version":"","prix":0,"km":0,"ville":"","source":"","url":"","date":""}],"demande":"forte|normale|faible"}`;
+{"version_identifiee":"","edition_speciale":false,"comparables":[{"titre":"","annee":0,"version":"","niveau_version":0,"prix":0,"km":0,"ville":"","source":"","url":"","date":""}],"demande":"forte|normale|faible"}`;
 
+  // Déc. 2026 : web_fetch permet d'ouvrir les pages de résultats (CarGurus, AutoHebdo, Otogo…) et de suivre chaque annonce
+  // jusqu'à sa fiche. Avant, seule la recherche était permise : la plupart des annonces n'avaient pas de fiche et étaient retirées.
+  const search = { type: 'web_search_20250305', name: 'web_search', max_uses: 10, user_location: { type: 'approximate', country: 'CA', region: 'Quebec', city: 'Montreal' } };
+  const fetchTool = { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 20, max_content_tokens: 30000 };
+  let withFetch = true;
   let convo = [{ role: 'user', content: prompt }]; let j;
-  for (let turn = 0; turn < 4; turn++) {
+  for (let turn = 0; turn < 8; turn++) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
-      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 6000, messages: convo,
-        tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6, user_location: { type: 'approximate', country: 'CA', region: 'Quebec', city: 'Montreal' } }] }),
+      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', ...(withFetch ? { 'anthropic-beta': 'web-fetch-2025-09-10' } : {}) },
+      body: JSON.stringify({ model: MODEL, max_tokens: 12000, messages: convo, tools: withFetch ? [search, fetchTool] : [search] }),
     });
     j = await r.json();
+    // Si l'API refuse l'outil web_fetch, on refait la recherche sans lui plutôt que d'échouer.
+    if (!r.ok && withFetch && r.status === 400 && /fetch|beta|tool/i.test(j?.error?.message || '')) { console.warn('[market] web_fetch refusé', j?.error?.message); withFetch = false; convo = [{ role: 'user', content: prompt }]; turn--; continue; }
     if (!r.ok) { const e = new Error(`Anthropic ${r.status} : ${j?.error?.message || 'erreur'}`); e.status = r.status; throw e; }
     if (j.stop_reason !== 'pause_turn') break;
     convo = [...convo, { role: 'assistant', content: j.content }];
   }
   const blocks = j.content || []; let start = 0;
-  blocks.forEach((b, i) => { if (b.type === 'web_search_tool_result') start = i + 1; });
+  blocks.forEach((b, i) => { if (b.type === 'web_search_tool_result' || b.type === 'web_fetch_tool_result') start = i + 1; });
   let text = blocks.slice(start).filter((b) => b.type === 'text').map((b) => b.text).join('');
   if (!text.trim()) text = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('');
   const out = parseJSON(text);
   const comps = (out.comparables || [])
     .filter((x) => x && x.titre && +x.prix > 1000)
     .map((x) => ({ titre: String(x.titre).slice(0, 120), annee: Math.round(+x.annee || 0), version: String(x.version || '').slice(0, 60),
+      niveau: Math.max(-3, Math.min(3, Math.round(+x.niveau_version || 0))),
       prix: Math.round(+x.prix), km: Math.round(+x.km || 0), ville: String(x.ville || '').slice(0, 40), source: String(x.source || '').slice(0, 40),
       url: /^https?:\/\//.test(x.url || '') ? String(x.url) : '', date: /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || '')) ? String(x.date) : '' }))
-    .slice(0, 12);
+    // Même auto annoncée sur plusieurs sites (même prix, même km) : une seule fois
+    .filter((x, i, arr) => arr.findIndex((y) => (y.url && y.url === x.url) || (y.prix === x.prix && y.km && y.km === x.km)) === i)
+    .slice(0, 20);
   const demande = ['forte', 'normale', 'faible'].includes(out.demande) ? out.demande : 'normale';
   const version = String(out.version_identifiee || '').slice(0, 80);
   return { comps, demande, version, special: out.edition_speciale === true };
@@ -91,9 +107,14 @@ export function isDetailUrl(u) {
   if (!x.pathname || x.pathname === '/') return false;
   if (/kijiji\.ca$/.test(h)) return /\/v-[^/]+\/.+\/\d{6,}/.test(x.pathname);
   if (/cargurus\.ca$/.test(h)) return /listing=\d{5,}|\/details\/\d{5,}/.test(path);
-  const id = /\d{6,}/.test(path) || /[A-HJ-NPR-Z0-9]{17}/i.test(path); // identifiant d'annonce ou NIV
+  // Déc. 2026 : les sites de concessionnaires identifient souvent la fiche par un numéro de stock dans l'adresse
+  // (ex. /used-car/ford-bronco-sport-2022-magt0159a/) ou par un identifiant UUID : ces fiches sont maintenant acceptées.
+  const segs = x.pathname.split('/').filter(Boolean), last = decodeURIComponent(segs[segs.length - 1] || '');
+  const stockSlug = segs.length >= 2 && /(19|20)\d{2}/.test(last) && last.split(/[-_.]/).some((t) => t.length >= 5 && /\d/.test(t) && /[a-z]/i.test(t) && !/^(19|20)\d{2}$/.test(t));
+  const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(path);
+  const id = /\d{6,}/.test(path) || /[A-HJ-NPR-Z0-9]{17}/i.test(path) || stockSlug || uuid; // identifiant d'annonce, NIV ou numéro de stock
   if (!id) return false;
-  if (SEARCH_PAGE.test(x.pathname + x.search) && !/\d{6,}|[A-HJ-NPR-Z0-9]{17}/i.test(x.pathname)) return false;
+  if (SEARCH_PAGE.test(x.pathname + x.search) && !/\d{6,}|[A-HJ-NPR-Z0-9]{17}/i.test(x.pathname) && !stockSlug && !uuid) return false;
   return true;
 }
 const GONE_TITLE = /(\bvendu\b|\bsold\b|expir|introuvable|not found|n'est plus disponible|n’est plus disponible|no longer available)/i; // dans le titre de la page
@@ -118,7 +139,7 @@ export async function keepLiveComps(comps) {
   const fmt = comps.filter((c) => c.url && isDetailUrl(c.url) && !(c.date && (now - Date.parse(c.date)) / 864e5 > MAX_AGE_DAYS));
   const checked = await Promise.all(fmt.map(async (c) => ({ ...c, fiche: await verifyListing(c) })));
   const kept = checked.filter((c) => c.fiche !== 'retiree');
-  return { comps: kept.slice(0, 10), retirees: comps.length - kept.length };
+  return { comps: kept.slice(0, 15), retirees: comps.length - kept.length };
 }
 
 /** Comparables (cache 3 jours ou recherche). Lève une erreur avec .status en cas d'échec. */
@@ -128,8 +149,9 @@ export async function getMarket({ vin, vehicle = {}, km }) {
   const sq = squishVin(vin);
   const kmN = Math.max(0, Math.round(+String(km ?? '').replace(/[^\d]/g, '') || 0));
   if (!vehicle.year || !vehicle.make || !vehicle.model) { const e = new Error('année, marque et modèle requis'); e.status = 400; throw e; }
+  // v5 (déc. 2026) : plus de comparables (pages de résultats suivies, versions voisines); les anciennes entrées ne sont plus réutilisées
   // v2 : la version exacte (éditions spéciales) est identifiée par le NIV; les anciennes entrées ne sont plus réutilisées
-  const cacheKey = sq ? `market/v4/${sq}-${Math.floor(kmN / 50000)}.json` : null;
+  const cacheKey = sq ? `market/v5/${sq}-${Math.floor(kmN / 50000)}.json` : null;
   const label = [vehicle.year, vehicle.make, vehicle.model, vehicle.trim].filter(Boolean).join(' ');
   const t0 = Date.now();
   if (cacheKey && process.env.BLOB_READ_WRITE_TOKEN) {
