@@ -37,6 +37,7 @@ export function fastTrack({ vehicle = {}, answers = {}, calc = {}, market = {}, 
 
   const has = (k, none) => (answers[k] || []).some((x) => x !== none);
   if (answers.roulable === 'Non') return no('etat', 'ne roule pas');
+  if (answers.condition === 'Mauvais') return no('etat', 'état général mauvais');
   if (has('titre', 'Rien à déclarer')) return no('etat', 'historique');
   if (has('voyants', 'Aucun voyant')) return no('etat', 'voyants');
   if (has('modifs', "Aucune, tout d'origine")) return no('etat', 'modifications');

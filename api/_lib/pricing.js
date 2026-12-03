@@ -39,6 +39,10 @@ export const PRICING = {
   FEE_MIN: 700, FEE_MAX: 1200, FEE_LOW_AT: 10000, FEE_HIGH_AT: 40000,
   // Dommages déclarés au Carfax : on enlève CARFAX_PCT % du montant, jamais plus de CARFAX_CAP_PCT % de la valeur wholesale
   CARFAX_PCT: 17, CARFAX_CAP_PCT: 50,
+  // État général déclaré (déc. 2026). Les comparables = exemplaire en bon état moyen.
+  // Passable / Mauvais : remise en état d'au moins COND_*_PCT % de la valeur wholesale (minimum COND_*_MIN $), dommages déclarés compris (pas de double déduction).
+  // Excellent / Très bon : bonus de COND_*_PCT %, seulement si aucun dommage ni voyant n'est déclaré.
+  COND_EXCELLENT_PCT: 3, COND_TRESBON_PCT: 0, COND_PASSABLE_PCT: 6, COND_PASSABLE_MIN: 750, COND_MAUVAIS_PCT: 15, COND_MAUVAIS_MIN: 2000,
   // Titre reconstruit (VGA) : on enlève VGA_PCT % de la valeur wholesale
   VGA_PCT: 35,
   // Canadian Black Book (option B, nov. 2026) : options appliquées à CBB_OPT_PCT % du montant CBB; options à confirmer par le client
@@ -187,6 +191,17 @@ export function conditionAdjustments(a, wholesale, P = PRICING) {
   if (has('voyants', 'Coussin gonflable')) add('Voyant coussin gonflable', -1500);
   if (has('voyants', 'Bruit, fuite ou autre')) add('Bruit ou fuite à diagnostiquer', -800);
   if (a.roulable === 'Non') add('Ne roule pas (remorquage, diagnostic)', -1000);
+  // État général : comparé aux dommages, voyants et odeurs déjà déclarés ci-dessus
+  const etatNeg = -out.reduce((t, x) => t + Math.min(0, x.montant), 0);
+  const cond = String(a.condition || '');
+  if (cond === 'Passable' || cond === 'Mauvais') {
+    const pct = cond === 'Mauvais' ? P.COND_MAUVAIS_PCT : P.COND_PASSABLE_PCT, min = cond === 'Mauvais' ? P.COND_MAUVAIS_MIN : P.COND_PASSABLE_MIN;
+    const cible = pct ? Math.max(min || 0, r((pct / 100) * wholesale, 50)) : 0;
+    if (cible > etatNeg) add(`État général ${cond.toLowerCase()} : remise en état${etatNeg ? ' (en plus des dommages déclarés)' : ''}`, -r(cible - etatNeg, 50));
+  } else if ((cond === 'Excellent' || cond === 'Très bon') && !etatNeg) {
+    const pct = cond === 'Excellent' ? P.COND_EXCELLENT_PCT : P.COND_TRESBON_PCT;
+    if (pct) add(`État général ${cond.toLowerCase()}`, r((pct / 100) * wholesale, 50));
+  }
   // Accident déclaré (nov. 2026) : si le client donne le montant des dommages au Carfax, on enlève CARFAX_PCT % de ce montant
   // (réglable dans le Super Admin), plafonné à CARFAX_CAP_PCT % de la valeur wholesale.
   // Sans montant : ajustement par défaut de 4 % (min. 500 $), validé ensuite avec le rapport Carfax.
