@@ -4,10 +4,11 @@
 // Variables : ANTHROPIC_API_KEY, BLOB_READ_WRITE_TOKEN (store shopicar-market-cache).
 import { get, put } from '@vercel/blob';
 import { createHash } from 'node:crypto';
+import { loadSettings } from './settings.js';
 
 const TTL_MS = 3 * 24 * 3600 * 1000; // déc. 2026 : 3 jours (au lieu de 7) pour que les annonces gardées en cache restent actives
-// Déc. 2026 : Sonnet au lieu d'Opus (lecture d'annonces : même qualité, coût bien plus bas)
-const MODEL = 'claude-sonnet-5-5';
+// Déc. 2026 : modèle choisi dans le Super Admin (Réglages → « Modèle pour les comparables »), Sonnet par défaut (coût bien plus bas)
+const MODELS = { sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5' };
 // Résultat avec moins de 3 comparables : gardé 6 h seulement (évite de relancer une recherche complète à chaque nouvelle soumission)
 const TTL_FEW_MS = 6 * 3600 * 1000;
 
@@ -27,7 +28,7 @@ function parseJSON(text) {
   return JSON.parse(s.slice(a, b + 1));
 }
 
-async function searchComparables(key, v, km, vin) {
+async function searchComparables(key, v, km, vin, MODEL) {
   const car = [v.year, v.make, v.model, v.trim].filter(Boolean).join(' ');
   const today = new Date().toLocaleDateString('fr-CA', { year: 'numeric', month: 'long', day: 'numeric' });
   const prompt = `Date : ${today}. Trouve des annonces ACTUELLES de véhicules d'occasion à vendre au Québec (Canada) comparables à :
@@ -62,7 +63,7 @@ Termine par UN SEUL objet JSON valide, rien après :
   // Déc. 2026 : web_fetch permet d'ouvrir les pages de résultats (CarGurus, AutoHebdo, Otogo…) et de suivre chaque annonce
   // jusqu'à sa fiche. Avant, seule la recherche était permise : la plupart des annonces n'avaient pas de fiche et étaient retirées.
   const search = { type: 'web_search_20250305', name: 'web_search', max_uses: 10, user_location: { type: 'approximate', country: 'CA', region: 'Quebec', city: 'Montreal' } };
-  const fetchTool = { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 10, max_content_tokens: 10000 };
+  const fetchTool = { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 20, max_content_tokens: 30000 };
   let withFetch = true;
   let convo = [{ role: 'user', content: prompt }]; let j;
   for (let turn = 0; turn < 8; turn++) {
@@ -157,26 +158,31 @@ export async function getMarket({ vin, vehicle = {}, km }) {
   const cacheKey = sq ? `market/v5/${sq}-${Math.floor(kmN / 50000)}.json` : null;
   const label = [vehicle.year, vehicle.make, vehicle.model, vehicle.trim].filter(Boolean).join(' ');
   const t0 = Date.now();
+  let modelKey = 'sonnet';
+  try { modelKey = (await loadSettings()).compsModel || 'sonnet'; } catch (e) { /* réglages illisibles : Sonnet */ }
+  const MODEL = MODELS[modelKey] || MODELS.sonnet;
   if (cacheKey && process.env.BLOB_READ_WRITE_TOKEN) {
     const hit = await readCache(cacheKey);
     // Le cache n'est valide que pour le même véhicule décodé : un ancien mauvais décodage ne doit pas resservir.
     const ttl = (hit && Array.isArray(hit.comps) && hit.comps.length >= 3) ? TTL_MS : TTL_FEW_MS;
-    if (hit && Date.now() - hit.fetchedAt < ttl && Array.isArray(hit.comps) && String(hit.vehicle || '').toLowerCase() === label.toLowerCase()) {
+    if (hit && Date.now() - hit.fetchedAt < ttl && Array.isArray(hit.comps) && String(hit.vehicle || '').toLowerCase() === label.toLowerCase()
+      // Un résultat trouvé avec l'autre modèle n'est pas réutilisé (comparaison Sonnet / Opus). Anciennes entrées sans modèle = Opus.
+      && (hit.model || MODELS.opus) === MODEL) {
       console.log('[market] cache', { cacheKey, comps: hit.comps.length });
       return { ...hit, cached: true };
     }
   }
-  const m = await searchComparables(key, vehicle, kmN, String(vin || '').toUpperCase());
+  const m = await searchComparables(key, vehicle, kmN, String(vin || '').toUpperCase(), MODEL);
   const live = await keepLiveComps(m.comps);
   console.log('[market] fiches', { trouvees: m.comps.length, gardees: live.comps.length, retirees: live.retirees, nonVerifiees: live.comps.filter((c) => c.fiche === 'non_verifiee').length });
   m.comps = live.comps;
-  const payload = { comps: m.comps, retirees: live.retirees, demande: m.demande, version: m.version, special: m.special, fetchedAt: Date.now(), vehicle: label };
+  const payload = { comps: m.comps, retirees: live.retirees, demande: m.demande, version: m.version, special: m.special, fetchedAt: Date.now(), vehicle: label, model: MODEL };
   // Déc. 2026 : tout résultat est mis en cache (3 jours si 3 comparables et plus, sinon 6 h) pour ne pas payer une recherche complète à chaque essai.
   if (cacheKey && process.env.BLOB_READ_WRITE_TOKEN) {
     try { await put(cacheKey, JSON.stringify(payload), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' }); }
     catch (e) { console.warn('[market] écriture cache', e?.message || e); }
   }
-  console.log('[market] recherche', { cacheKey, comps: m.comps.length, ms: Date.now() - t0 });
+  console.log('[market] recherche', { model: MODEL, cacheKey, comps: m.comps.length, ms: Date.now() - t0 });
   return { ...payload, cached: false };
 }
 
