@@ -1551,10 +1551,10 @@ function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().
     ${SET.busy&&!d?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement des réglages…</span></div></div>`:''}
     ${SET.err?`<div class="card"><p class="small" style="margin:0;color:var(--bad)">${esc(SET.err)}</p><button class="btn sec" data-act="admin-settings">Réessayer</button></div>`:''}
     ${d?`<div class="card"><h3>Modèle pour les comparables</h3>
-      <p class="muted small" style="margin:0">Modèle AI qui cherche et lit les annonces comparables. Le prix est toujours calculé par le code, pas par l'AI. Sonnet coûte beaucoup moins cher; Opus fouille peut-être un peu plus. Un résultat trouvé avec un modèle n'est pas réutilisé par l'autre : une auto déjà évaluée refait sa recherche après un changement.</p>
+      <p class="muted small" style="margin:0">Modèle AI qui cherche et lit les annonces comparables. Le prix est toujours calculé par le code, pas par l'AI. Un résultat trouvé avec un modèle n'est pas réutilisé par l'autre : une auto déjà évaluée refait sa recherche après un changement.</p>
       <div class="field"><select id="setCompsModel" class="inp">
-        <option value="sonnet" ${d.compsModel!=='opus'?'selected':''}>Sonnet 5.5 (recommandé, moins cher)</option>
-        <option value="opus" ${d.compsModel==='opus'?'selected':''}>Opus 5.5 (plus cher)</option></select></div></div>
+        <option value="sonnet" ${d.compsModel!=='opus'?'selected':''}>Sonnet 5.5</option>
+        <option value="opus" ${d.compsModel==='opus'?'selected':''}>Opus 5.5</option></select></div></div>
     <div class="card"><h3>Seuils</h3>
       ${numF('setAge','Âge maximum (années)',d.maxAge,D.maxAge,`Ex. ${d.maxAge} → modèles ${yr-d.maxAge} et plus.`)}
       ${numF('setKm','Kilométrage maximum (km)',d.maxKm,D.maxKm)}
