@@ -35,11 +35,12 @@ export const DEFAULTS = {
   fewCompsN: PRICING.FEW_COMPS_N, fewCompsPts: PRICING.FEW_COMPS_PTS, spreadModelTxt: PRICING.SPREAD_MODEL_TXT, spreadPriceTxt: PRICING.SPREAD_PRICE_TXT,
   carfaxPct: PRICING.CARFAX_PCT, carfaxCapPct: PRICING.CARFAX_CAP_PCT, vgaPct: PRICING.VGA_PCT,
   condExcellentPct: PRICING.COND_EXCELLENT_PCT, condTresBonPct: PRICING.COND_TRESBON_PCT, condPassablePct: PRICING.COND_PASSABLE_PCT, condPassableMin: PRICING.COND_PASSABLE_MIN, condMauvaisPct: PRICING.COND_MAUVAIS_PCT, condMauvaisMin: PRICING.COND_MAUVAIS_MIN,
+  luxMarginMin: PRICING.LUX_MARGIN_MIN, luxMarginMakes: PRICING.LUX_MARGIN_MAKES,
   cbbOptPct: PRICING.CBB_OPT_PCT, cbbOptMin: PRICING.CBB_OPT_MIN, cbbGuardPct: PRICING.CBB_GUARD_PCT,
   spreadRecentForte: PRICING.SPREAD_PCT_RECENT.forte, spreadRecentNormale: PRICING.SPREAD_PCT_RECENT.normale, spreadRecentFaible: PRICING.SPREAD_PCT_RECENT.faible,
 };
 const PRICE_KEYS = [['feeMin', 0, 20000], ['feeMax', 0, 20000], ['feeLowAt', 0, 500000], ['feeHighAt', 0, 1000000], ['spreadMin', 0, 50000],
-  ['spreadForte', 0, 60], ['spreadNormale', 0, 60], ['spreadFaible', 0, 60], ['spreadRecentForte', 0, 60], ['spreadRecentNormale', 0, 60], ['spreadRecentFaible', 0, 60], ['carfaxPct', 0, 100], ['carfaxCapPct', 0, 100], ['vgaPct', 0, 100], ['fewCompsN', 0, 50], ['fewCompsPts', 0, 50], ['cbbOptPct', 0, 100], ['cbbOptMin', 0, 10000], ['cbbGuardPct', 0, 100], ['condExcellentPct', 0, 30], ['condTresBonPct', 0, 30], ['condPassablePct', 0, 60], ['condPassableMin', 0, 20000], ['condMauvaisPct', 0, 80], ['condMauvaisMin', 0, 50000]];
+  ['spreadForte', 0, 60], ['spreadNormale', 0, 60], ['spreadFaible', 0, 60], ['spreadRecentForte', 0, 60], ['spreadRecentNormale', 0, 60], ['spreadRecentFaible', 0, 60], ['carfaxPct', 0, 100], ['carfaxCapPct', 0, 100], ['vgaPct', 0, 100], ['fewCompsN', 0, 50], ['fewCompsPts', 0, 50], ['cbbOptPct', 0, 100], ['cbbOptMin', 0, 10000], ['cbbGuardPct', 0, 100], ['condExcellentPct', 0, 30], ['condTresBonPct', 0, 30], ['condPassablePct', 0, 60], ['condPassableMin', 0, 20000], ['condMauvaisPct', 0, 80], ['condMauvaisMin', 0, 50000], ['luxMarginMin', 0, 100000]];
 
 const num = (v, d, lo, hi) => { if (v === undefined || v === null || String(v).trim() === '') return d; const n = Number(String(v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n) : d; };
 const words = (a) => (Array.isArray(a) ? a : String(a || '').split(',')).map((s) => String(s).trim().toLowerCase()).filter(Boolean).slice(0, 80);
@@ -54,6 +55,7 @@ export function sanitize(s = {}) {
     useComfortList: s.listV2 && s.useComfortList !== undefined ? !!s.useComfortList : D.useComfortList,
     listV2: true,
     luxury: s.luxury === undefined ? D.luxury : words(s.luxury),
+    luxMarginMakes: s.luxMarginMakes === undefined ? D.luxMarginMakes : words(s.luxMarginMakes),
     pickupsToJulia: s.pickupsToJulia === undefined ? D.pickupsToJulia : !!s.pickupsToJulia,
     requireKnownTrim: s.requireKnownTrim === undefined ? D.requireKnownTrim : !!s.requireKnownTrim,
     comfort: {},
@@ -94,7 +96,7 @@ export async function saveSettings(s) {
 /* Paramètres de prix (PRICING) avec la marge réglée par le Super Admin. */
 export function pricingFrom(s) {
   const x = sanitize(s || {});
-  return { ...PRICING, FEE_MIN: x.feeMin, FEE_MAX: x.feeMax, FEE_LOW_AT: x.feeLowAt, FEE_HIGH_AT: x.feeHighAt, SPREAD_MIN: x.spreadMin, CARFAX_PCT: x.carfaxPct, CARFAX_CAP_PCT: x.carfaxCapPct, VGA_PCT: x.vgaPct, FEW_COMPS_N: x.fewCompsN, FEW_COMPS_PTS: x.fewCompsPts, SPREAD_MODEL_TXT: x.spreadModelTxt, SPREAD_PRICE_TXT: x.spreadPriceTxt,
+  return { ...PRICING, FEE_MIN: x.feeMin, FEE_MAX: x.feeMax, FEE_LOW_AT: x.feeLowAt, FEE_HIGH_AT: x.feeHighAt, SPREAD_MIN: x.spreadMin, LUX_MARGIN_MIN: x.luxMarginMin, LUX_MARGIN_MAKES: x.luxMarginMakes, CARFAX_PCT: x.carfaxPct, CARFAX_CAP_PCT: x.carfaxCapPct, VGA_PCT: x.vgaPct, FEW_COMPS_N: x.fewCompsN, FEW_COMPS_PTS: x.fewCompsPts, SPREAD_MODEL_TXT: x.spreadModelTxt, SPREAD_PRICE_TXT: x.spreadPriceTxt,
     COND_EXCELLENT_PCT: x.condExcellentPct, COND_TRESBON_PCT: x.condTresBonPct, COND_PASSABLE_PCT: x.condPassablePct, COND_PASSABLE_MIN: x.condPassableMin, COND_MAUVAIS_PCT: x.condMauvaisPct, COND_MAUVAIS_MIN: x.condMauvaisMin,
     CBB_OPT_PCT: x.cbbOptPct, CBB_OPT_MIN: x.cbbOptMin, CBB_GUARD_PCT: x.cbbGuardPct,
     SPREAD_PCT: { forte: x.spreadForte, normale: x.spreadNormale, faible: x.spreadFaible },

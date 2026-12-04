@@ -965,7 +965,7 @@ function adminBreakdownHTML(c){ if(!IS_ADMIN) return ''; const v0=c.valuation||{
   return `<div class="card"><span class="stat info">Super Admin seulement</span><h2>Détail interne du calcul</h2>
       <div class="kv num">
         ${val.recon&&val.detail_comparable?`<span class="k">Prix de détail des autos comparables, ajusté au kilométrage</span><span class="v">${money(val.detail_comparable)}</span>
-        <span class="k">Marge et remise en état du concessionnaire${val.spread_pct?` (${val.spread_pct} %)`:''}</span><span class="v" style="color:var(--bad)">− ${money(val.recon)}</span>`:''}
+        <span class="k">Marge et remise en état du concessionnaire${val.spread_lux_min?` (minimum luxe ${money(val.spread_lux_min)})`:val.spread_pct?` (${val.spread_pct} %)`:''}</span><span class="v" style="color:var(--bad)">− ${money(val.recon)}</span>`:''}
         <span class="k">Valeur wholesale, exemplaire en bon état moyen</span><span class="v">${money(val.wholesale_base||0)}</span>
         ${(val.ajustements||[]).map(a=>`<span class="k">${esc(a.libelle)}</span><span class="v" style="color:${a.montant<0?'var(--bad)':'var(--ok)'}">${a.montant>0?'+':''}${money(a.montant)}</span>`).join('')}
         <span class="sep"></span>
@@ -1538,9 +1538,9 @@ const comfortTxt = c => Object.entries(c||{}).map(([m,l])=>`${m}: ${l.join(', ')
 function parseComfort(t){ const o={}; String(t||'').split(/\n+/).forEach(line=>{ const i=line.indexOf(':'); if(i<1) return; const mk=line.slice(0,i).trim().toLowerCase(); const ms=line.slice(i+1).split(',').map(x=>x.trim().toLowerCase()).filter(Boolean); if(mk&&ms.length) o[mk]=(o[mk]||[]).concat(ms); }); return o; }
 function readSettingsForm(){ const v=id=>($('#'+id)||{}).value, c=id=>!!($('#'+id)||{}).checked;
   return { maxAge:v('setAge'), maxKm:v('setKm'), minOffer:v('setMin'), maxOffer:v('setMax'), useComfortList:c('setList'), listV2:true, pickupsToJulia:c('setPickup'), requireKnownTrim:c('setTrim'),
-    comfort:parseComfort(v('setComfort')), soumission:parseComfort(v('setSoumission')), luxury:String(v('setLux')||'').split(/[,\n]+/).map(x=>x.trim()).filter(Boolean),
+    comfort:parseComfort(v('setComfort')), soumission:parseComfort(v('setSoumission')), luxury:String(v('setLux')||'').split(/[,\n]+/).map(x=>x.trim()).filter(Boolean), luxMarginMakes:String(v('setLuxMargin')||'').split(/[,\n]+/).map(x=>x.trim()).filter(Boolean),
     ...Object.fromEntries(PRICE_FIELDS.map(k=>[k, v('pf_'+k)])) }; }
-const PRICE_FIELDS=['feeMin','feeMax','feeLowAt','feeHighAt','spreadMin','spreadForte','spreadNormale','spreadFaible','spreadRecentForte','spreadRecentNormale','spreadRecentFaible','carfaxPct','carfaxCapPct','vgaPct','fewCompsN','fewCompsPts','spreadModelTxt','spreadPriceTxt','cbbOptPct','cbbOptMin','cbbGuardPct','condExcellentPct','condTresBonPct','condPassablePct','condPassableMin','condMauvaisPct','condMauvaisMin'];
+const PRICE_FIELDS=['feeMin','feeMax','feeLowAt','feeHighAt','spreadMin','spreadForte','spreadNormale','spreadFaible','spreadRecentForte','spreadRecentNormale','spreadRecentFaible','carfaxPct','carfaxCapPct','vgaPct','fewCompsN','fewCompsPts','spreadModelTxt','spreadPriceTxt','cbbOptPct','cbbOptMin','cbbGuardPct','condExcellentPct','condTresBonPct','condPassablePct','condPassableMin','condMauvaisPct','condMauvaisMin','luxMarginMin'];
 function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().getFullYear();
   const numF=(id,label,val,def,hint)=>`<div class="field"><label for="${id}">${label}</label><input id="${id}" class="inp num" inputmode="numeric" value="${esc(String(val))}"><div class="muted small">${hint||''}${def!==undefined?` Par défaut : ${esc(Number(def).toLocaleString('fr-CA'))}.`:''}</div></div>`;
   const tog=(id,label,on,hint)=>`<label class="small" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="${id}" ${on?'checked':''} style="margin-top:3px;width:18px;height:18px"><span><b>${label}</b>${hint?`<br><span class="muted">${hint}</span>`:''}</span></label>`;
@@ -1568,6 +1568,12 @@ function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().
       <p class="small" style="margin:0;font-weight:600">Autos de 4 ans ou moins</p>
       <div class="row">${numF('pf_spreadRecentForte','Demande forte',d.spreadRecentForte,D.spreadRecentForte)}${numF('pf_spreadRecentNormale','Normale',d.spreadRecentNormale,D.spreadRecentNormale)}${numF('pf_spreadRecentFaible','Faible',d.spreadRecentFaible,D.spreadRecentFaible)}</div>
       ${numF('pf_spreadMin','Écart minimum ($)',d.spreadMin,D.spreadMin,'Même pour une auto bon marché.')}
+      <h3 style="margin-top:10px">Marge minimum, véhicules de luxe</h3>
+      <p class="muted small" style="margin:0">Pour ces marques, la marge et remise en état du concessionnaire n'est jamais sous ce montant (si le % donne moins, ce montant s'applique). Une entrée peut aussi être un modèle (ex. « maybach »).</p>
+      ${numF('pf_luxMarginMin','Marge minimum du concessionnaire ($)',d.luxMarginMin,D.luxMarginMin)}
+      <div class="field"><label for="setLuxMargin">Marques visées</label>
+        <textarea id="setLuxMargin" class="inp" rows="5" style="font-size:14px">${esc((d.luxMarginMakes||[]).join(', '))}</textarea>
+        <div class="muted small">Séparées par des virgules. Distincte de la liste « Marques de luxe (toujours vers Julia) » plus bas.</div></div>
       <h3 style="margin-top:10px">Points d'écart en plus</h3>
       <p class="muted small" style="margin:0">S'ajoutent au % ci-dessus. Plus de points = offre plus basse. Le détail (« dont … ») apparaît dans le calcul Super Admin de chaque dossier.</p>
       <div class="row">${numF('pf_fewCompsN','Si moins de … comparables',d.fewCompsN,D.fewCompsN)}${numF('pf_fewCompsPts','… ajouter (points)',d.fewCompsPts,D.fewCompsPts)}</div>

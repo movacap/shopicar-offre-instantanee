@@ -29,6 +29,10 @@ export const PRICING = {
   SPREAD_OLD_YEARS: 8, SPREAD_OLD_PCT: 2,       // +2 points dès 8 ans
   SPREAD_HIGH_KM: 200000, SPREAD_HIGH_KM_PCT: 2, // +2 points dès 200 000 km
   SPREAD_MIN: 3000,            // profit minimum en dollars, même pour une auto bon marché
+  // Déc. 2026 : marques plus luxueuses → la marge et remise en état du concessionnaire n'est jamais sous LUX_MARGIN_MIN $.
+  // Réglables dans le Super Admin (liste et montant). Une entrée couvre la marque, ou le modèle (ex. « maybach » chez Mercedes-Benz).
+  LUX_MARGIN_MIN: 4250,
+  LUX_MARGIN_MAKES: ['acura', 'alfa romeo', 'aston martin', 'audi', 'bentley', 'bmw', 'bugatti', 'cadillac', 'ferrari', 'genesis', 'infiniti', 'jaguar', 'karma', 'koenigsegg', 'lamborghini', 'land rover', 'lexus', 'lincoln', 'lotus', 'lucid', 'maserati', 'maybach', 'mclaren', 'mini', 'mercedes-benz', 'porsche', 'rivian', 'rolls-royce', 'volvo'],
   // Peu de comparables = prix moins fiable : on ajoute des points d'écart (nov. 2026)
   FEW_COMPS_N: 6, FEW_COMPS_PTS: 5,
   // Points d'écart en plus (ou en moins) selon la marque / le modèle et le prix de détail. Réglables dans le Super Admin.
@@ -149,6 +153,12 @@ export function parsePriceRules(txt) {
   return String(txt || '').split(/\n+/).map((l) => l.replace(/[\s$]/g, '').match(/^(\d+)(?:-(\d+)|\+)?:([+-]?\d+(?:[.,]\d+)?)%?$/)).filter(Boolean)
     .map((m) => ({ min: +m[1], max: m[2] ? +m[2] : Infinity, pts: Number(m[3].replace(',', '.')) })).slice(0, 50);
 }
+/** Marque (ou modèle, ex. Maybach) de la liste « marge minimum luxe ». Renvoie l'entrée trouvée ou ''. */
+export function isLuxMargin(make, model, P = PRICING) {
+  const mk = squashTxt(make), md = squashTxt(model);
+  if (!mk && !md) return '';
+  return (P.LUX_MARGIN_MAKES || []).find((e) => { const k = squashTxt(e); return k && (mk === k || (mk && mk.startsWith(k)) || (md && md.startsWith(k))); }) || '';
+}
 export function spreadFor(retail, { demande, year, km, make, model, nComps }, P = PRICING, now = new Date()) {
   const age = year ? now.getFullYear() - +year : 0;
   const table = year && age <= P.SPREAD_RECENT_YEARS ? P.SPREAD_PCT_RECENT : P.SPREAD_PCT;
@@ -164,8 +174,12 @@ export function spreadFor(retail, { demande, year, km, make, model, nComps }, P 
   const pr = parsePriceRules(P.SPREAD_PRICE_TXT).find((x) => retail >= x.min && retail < x.max);
   if (pr && pr.pts) { pct += pr.pts; raisons.push(`prix de détail ${pr.min.toLocaleString('fr-CA')} $${pr.max === Infinity ? ' et plus' : ` à ${pr.max.toLocaleString('fr-CA')} $`} : ${pr.pts > 0 ? '+' : ''}${pr.pts} pts`); }
   pct = Math.max(0, Math.min(80, pct));
-  const amount = r(Math.max(P.SPREAD_MIN, (pct / 100) * retail), 50);
-  return { pct, amount, raisons };
+  let amount = r(Math.max(P.SPREAD_MIN, (pct / 100) * retail), 50);
+  // Marque de luxe : marge du concessionnaire jamais sous LUX_MARGIN_MIN $
+  let luxMin = 0;
+  const lux = isLuxMargin(make, model, P);
+  if (lux && +P.LUX_MARGIN_MIN > amount) { luxMin = +P.LUX_MARGIN_MIN; amount = luxMin; raisons.push(`marque de luxe (${lux}) : marge minimum de ${luxMin.toLocaleString('fr-CA')} $`); }
+  return { pct, amount, raisons, luxMin };
 }
 
 /** Ajustements d'état, selon les réponses du questionnaire seulement (barème fixe). */
