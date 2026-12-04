@@ -27,6 +27,7 @@ export const DEFAULTS = {
   soumission: {}, // déc. 2026 : modèles qui affichent l'offre initiale sans acceptation directe → photos + dommages + soumissions des acheteurs (Julia en direct)
   luxury: ['bmw', 'mercedes', 'mercedes-benz', 'audi', 'porsche', 'lexus', 'land rover', 'range rover', 'jaguar', 'maserati', 'genesis', 'cadillac', 'lincoln', 'infiniti', 'acura', 'volvo', 'alfa romeo', 'bentley', 'rolls-royce', 'ferrari', 'lamborghini', 'aston martin', 'mclaren', 'lotus', 'lucid', 'rivian', 'polestar'],
   pickupsToJulia: true,
+  compsModel: 'sonnet', // déc. 2026 : modèle AI de la recherche de comparables (« sonnet » ou « opus »)
   requireKnownTrim: true,
   // Marge Shopicar (Super Admin) : frais Shopicar et écart détail → wholesale. Valeurs par défaut = PRICING (api/_lib/pricing.js)
   feeMin: PRICING.FEE_MIN, feeMax: PRICING.FEE_MAX, feeLowAt: PRICING.FEE_LOW_AT, feeHighAt: PRICING.FEE_HIGH_AT,
@@ -56,6 +57,7 @@ export function sanitize(s = {}) {
     listV2: true,
     luxury: s.luxury === undefined ? D.luxury : words(s.luxury),
     luxMarginMakes: s.luxMarginMakes === undefined ? D.luxMarginMakes : words(s.luxMarginMakes),
+    compsModel: ['sonnet', 'opus'].includes(s.compsModel) ? s.compsModel : D.compsModel,
     pickupsToJulia: s.pickupsToJulia === undefined ? D.pickupsToJulia : !!s.pickupsToJulia,
     requireKnownTrim: s.requireKnownTrim === undefined ? D.requireKnownTrim : !!s.requireKnownTrim,
     comfort: {},
