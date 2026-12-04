@@ -259,6 +259,9 @@ ul.clean.warnl li:before{background:#000}
 .jl-pulse:before,.jl-pulse:after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--acc);animation:jlp 2s ease-out infinite}
 .jl-pulse:after{animation-delay:1s}
 @keyframes jlp{from{transform:scale(1);opacity:.7}to{transform:scale(1.7);opacity:0}}
+.ldp{margin:8px 0 4px}.ldp-bar{height:10px;border-radius:9px;background:#ebebeb;overflow:hidden}
+.ldp-bar i{display:block;height:100%;border-radius:9px;background:var(--acc);transition:width .35s ease}
+.ldp-row{display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-size:14px;font-weight:500}
 .jl-bar{height:3px;border-radius:9px;background:#ebebeb;overflow:hidden}
 .jl-bar i{display:block;height:100%;width:40%;background:var(--acc);border-radius:9px;animation:jlb 1.4s ease-in-out infinite}
 @keyframes jlb{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
@@ -919,7 +922,9 @@ function vLoading(){ return `${topbar('Votre offre initiale')}
       <h2 style="font-size:22px">Julia analyse votre véhicule…</h2>
       <p class="muted" style="margin:0">Nous analysons les caractéristiques de votre véhicule et les données du marché pour établir votre offre initiale.</p>
       <p class="small num" style="margin:0;font-weight:500">${esc(vTitle(S.draft.vehicle||{}))} · ${esc(S.draft.answers.km||'')} km</p></div>
-    <div class="jl-bar"><i></i></div>
+    <div class="ldp"><div class="ldp-bar"><i id="ldBar" style="width:${loadPct()}%"></i></div>
+      <div class="ldp-row"><span id="ldMsg">${esc(loadMsg())}</span><b id="ldPct" class="num">${Math.floor(loadPct())} %</b></div></div>
+    <p class="muted small" style="margin:0 0 6px;text-align:center">Merci de patienter : le calcul peut prendre jusqu'à 2 minutes. Julia compare votre véhicule aux annonces actuelles au Québec. Ne fermez pas l'application.</p>
     ${LOAD_STEPS.map((t,i)=>`<div class="ld ${i<S.loadStage?'done':i===S.loadStage?'on':''}">${i<S.loadStage?'<span style="font-weight:800">✓</span>':i===S.loadStage?'<span class="spin"></span>':'<span></span>'}<span>${t}</span></div>`).join('')}
   </div>`; }
 
@@ -1680,7 +1685,7 @@ document.addEventListener('click', async e=>{
       if(q.type==='multi'){ let arr=(ans[q.id]||[]).slice(); if(v===q.none) arr = arr.includes(v)?[]:[v]; else { arr=arr.filter(x=>x!==q.none); arr = arr.includes(v)?arr.filter(x=>x!==v):[...arr,v]; } ans[q.id]=arr; }
       else ans[q.id]=v; rerender(); }
   else if(a==='rmphoto'){ const i=+el.dataset.i; S.draft.photos.splice(i,1); S.draft.photoBlobs.splice(i,1); rerender(); }
-  else if(a==='quiz-next'){ if(S.step<STEPS.length-1){ S.step++; go('quiz'); } else if(phoneOk(S.draft.answers.cell)) runValuation(); else openOtp(); }
+  else if(a==='quiz-next'){ prefetchMarket(); if(S.step<STEPS.length-1){ S.step++; go('quiz'); } else if(phoneOk(S.draft.answers.cell)) runValuation(); else openOtp(); }
   else if(a==='otp-check'){ otpCheck(); }
   else if(a==='login'){ openLogin(); }
   else if(a==='login-send'){ const v=($('#loginCell')||{}).value||''; OTP.cellDraft=v; const p=phoneE164(v); if(!p){ OTP.err='Entrez un numéro de cellulaire à 10 chiffres.'; renderOtp(); return; } OTP.phone=p; OTP.err=''; otpSend(false); }
@@ -1891,14 +1896,26 @@ function answersText(a){ const L=[]; const add=(k,v)=>{ if(v!==undefined&&v!==''
   add('Équipement identifié par le NIV',a.equipementNiv); add('Options déclarées (à vérifier en photos)',a.equipement); add('Titre / historique',a.titre); add('Clés',a.cles); add('Pneus inclus',a.pneus); add('Âge des pneus installés',a.pneusAge); add('Jantes',a.mags); add('Modifications',a.modifs); add('Intention de vente',a.quand); return L.join('\n'); }
 
 let loadTimer=null;
+/* Barre de progression du calcul (déc. 2026) : avance vite au début, puis ralentit sans jamais atteindre 100 % avant la réponse du serveur. */
+const LOAD_T=45000, LOAD_AT=[0,12,35,60,82]; // % où chaque étape de LOAD_STEPS commence
+function loadPct(){ if(S.loadDone) return 100; const t=Date.now()-(S.loadStart||Date.now()); return Math.min(97, 97*(1-Math.exp(-t/LOAD_T))); }
+function loadMsg(){ const t=Date.now()-(S.loadStart||Date.now()); return S.loadDone?'Votre offre est prête!':t>75000?'Presque terminé, merci de votre patience…':t>30000?'Recherche des annonces comparables…':'Calcul en cours…'; }
+function loadTick(){ const p=loadPct(); let st=0; LOAD_AT.forEach((x,i)=>{ if(p>=x) st=i; });
+  if(st!==S.loadStage){ S.loadStage=st; if(S.screen==='loading') render(); return; }
+  const b=$('#ldBar'), n=$('#ldPct'), m=$('#ldMsg'); if(b) b.style.width=p+'%'; if(n) n.textContent=Math.floor(p)+' %'; if(m) m.textContent=loadMsg(); }
+/* Recherche des comparables lancée d'avance dès que le NIV et le kilométrage sont connus : le calcul final est beaucoup plus rapide. */
+let prefetchKey='';
+function prefetchMarket(){ const d=S.draft; if(!d||!d.vin||!d.vehicle||!d.vehicle.make) return; const km=Number(String((d.answers||{}).km||'').replace(/\D/g,'')); if(!km) return;
+  const k=d.vin+'|'+Math.floor(km/50000)+'|'+[d.vehicle.year,d.vehicle.make,d.vehicle.model,d.vehicle.trim].join(' '); if(k===prefetchKey) return; prefetchKey=k;
+  fetch('/api/estimate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prefetch:true, vin:d.vin, vehicle:d.vehicle, answers:{km}})}).catch(()=>{}); }
 async function photoFlags(d, v){ // Les photos ne changent jamais le prix : elles servent seulement à signaler un écart à l'acheteur.
   if(!d.photoBlobs.length) return [];
   try{ const s=await getSample(); const lim=s&&s.limits?await s.limits():null; if(!s||!lim||!lim.images) return [];
     const r=await s(`Photos d'un ${v.year} ${v.make} ${v.model} vendu par un particulier. Déclarations du vendeur :\n${answersText(d.answers)}\n\nCompare les photos aux déclarations. Liste SEULEMENT les écarts clairement visibles (dommage non déclaré, voyant allumé, autre véhicule, etc.), en phrases courtes en français. Réponds par UN SEUL objet JSON : {"drapeaux":[]}`, {modelTier:'default', images:d.photoBlobs.slice(0,4)});
     return (parseJSON(r.text).drapeaux||[]).map(String).filter(Boolean).slice(0,5);
   }catch(e){ return []; } }
-async function runValuation(){ const d=S.draft, v=d.vehicle, a=d.answers; S.loadStage=0; go('loading');
-  loadTimer=setInterval(()=>{ if(S.loadStage<LOAD_STEPS.length-1){ S.loadStage++; if(S.screen==='loading') render(); } }, 3500);
+async function runValuation(){ const d=S.draft, v=d.vehicle, a=d.answers; S.loadStage=0; S.loadStart=Date.now(); S.loadDone=false; go('loading');
+  clearInterval(loadTimer); loadTimer=setInterval(loadTick, 300);
   let val=null, est=null, err=null;
   try{
     const headers={'content-type':'application/json'}; const ak=adminKey(); if(ak) headers['x-admin-key']=ak;
@@ -1913,6 +1930,7 @@ async function runValuation(){ const d=S.draft, v=d.vehicle, a=d.answers; S.load
     val={ base:est.base, ajustements:est.ajustements||[], enough:!!est.enough, drapeaux, internal: est.internal||null };
   }catch(e){ err=e; }
   clearInterval(loadTimer);
+  if(val&&est&&est.estimate&&S.screen==='loading'){ S.loadDone=true; S.loadStage=LOAD_STEPS.length; render(); await new Promise(r=>setTimeout(r,450)); }
   if(!val||!est||!est.estimate){ go('quiz', {error: err && err.code==='rate_limited' ? "Beaucoup de demandes en ce moment. Réessayez dans une minute." : err && err.code==='no_key' ? "Le serveur n'est pas configuré : la clé ANTHROPIC_API_KEY manque dans Vercel." : "Le calcul n'a pas abouti. Réessayez." + (err&&err.message?" (détail : "+err.message+")":"")}); return; }
   const offer=est.estimate, fee=(est.internal&&est.internal.fee)||null;
   const t=a.titre||[]; const review = !est.enough || a.roulable==='Non' || t.includes('Reconstruit / VGA') || t.includes('Reconstruit / VGR') || t.includes('Inondation ou feu') || (val.drapeaux||[]).length>2 || offer<1000;

@@ -11,6 +11,8 @@ const TTL_MS = 3 * 24 * 3600 * 1000; // déc. 2026 : 3 jours (au lieu de 7) pour
 const MODELS = { sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5' };
 // Résultat avec moins de 3 comparables : gardé 6 h seulement (évite de relancer une recherche complète à chaque nouvelle soumission)
 const TTL_FEW_MS = 6 * 3600 * 1000;
+// Attente maximale d'une recherche déjà en cours (lancée d'avance pendant le questionnaire)
+const PENDING_WAIT_MS = 4 * 60 * 1000;
 
 const squishVin = (vin) => { const v = String(vin || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return v.length === 17 ? v.slice(0, 8) + v[9] : ''; };
 
@@ -172,7 +174,26 @@ export async function getMarket({ vin, vehicle = {}, km }) {
       return { ...hit, cached: true };
     }
   }
-  const m = await searchComparables(key, vehicle, kmN, String(vin || '').toUpperCase(), MODEL);
+  // Déc. 2026 : recherche lancée d'avance (pendant le questionnaire). Si une recherche est déjà en cours pour cette auto,
+  // on attend son résultat au lieu d'en lancer une 2e (plus rapide et pas de double coût). Au plus PENDING_WAIT_MS.
+  const pendingKey = cacheKey ? cacheKey.replace(/\.json$/, '.pending.json') : null;
+  if (pendingKey && process.env.BLOB_READ_WRITE_TOKEN) {
+    const p = await readCache(pendingKey);
+    if (p && !p.done && p.model === MODEL && Date.now() - p.at < PENDING_WAIT_MS) {
+      console.log('[market] recherche déjà en cours, attente', { cacheKey });
+      while (Date.now() - p.at < PENDING_WAIT_MS) {
+        await new Promise((r) => setTimeout(r, 3000));
+        const hit = await readCache(cacheKey);
+        if (hit && hit.fetchedAt >= p.at && Array.isArray(hit.comps) && hit.model === MODEL) return { ...hit, cached: true };
+        const q = await readCache(pendingKey); if (!q || q.done || q.at !== p.at) break;
+      }
+    }
+    try { await put(pendingKey, JSON.stringify({ at: Date.now(), model: MODEL }), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' }); } catch (e) { /* sans marqueur : recherche normale */ }
+  }
+  const donePending = async () => { if (pendingKey && process.env.BLOB_READ_WRITE_TOKEN) { try { await put(pendingKey, JSON.stringify({ at: Date.now(), done: true }), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' }); } catch (e) { /* rien */ } } };
+  let m;
+  try { m = await searchComparables(key, vehicle, kmN, String(vin || '').toUpperCase(), MODEL); }
+  catch (e) { await donePending(); throw e; }
   const live = await keepLiveComps(m.comps);
   console.log('[market] fiches', { trouvees: m.comps.length, gardees: live.comps.length, retirees: live.retirees, nonVerifiees: live.comps.filter((c) => c.fiche === 'non_verifiee').length });
   m.comps = live.comps;
@@ -182,6 +203,7 @@ export async function getMarket({ vin, vehicle = {}, km }) {
     try { await put(cacheKey, JSON.stringify(payload), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' }); }
     catch (e) { console.warn('[market] écriture cache', e?.message || e); }
   }
+  await donePending();
   console.log('[market] recherche', { model: MODEL, cacheKey, comps: m.comps.length, ms: Date.now() - t0 });
   return { ...payload, cached: false };
 }
