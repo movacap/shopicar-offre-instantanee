@@ -472,6 +472,17 @@ const SHOW_BREAKDOWN = true; // afficher wholesale − frais au client
    Démo : ouvrir l'app avec ?demo=1 (?demo=0 pour revenir) simule des offres (+300, +400, +300, +500 $) sans rien envoyer à 360inspek. */
 /* Phase privée : démo ACTIVE PAR DÉFAUT sur ai.shopicar.com (?demo=0 la coupe sur l'appareil). À RETIRER (DEMO_DEFAULT_HOSTS = []) avant d'ouvrir au public. */
 const DEMO_DEFAULT_HOSTS = ['ai.shopicar.com'];
+// Provenance du visiteur (QR dynamique agent.shopicar.com/q/<code> → ?qr=<code>&utm_…) : premier contact gardé 30 jours sur l'appareil,
+// envoyé avec le dossier (lead.source) pour que la fiche 360inspek affiche le QR d'origine.
+const LEAD_SOURCE = (()=>{ const K='sc_source', TTL=30*864e5;
+  try{ const q=new URLSearchParams(location.search); const pick=k=>(q.get(k)||'').slice(0,120);
+    const fresh={ qr:/^[a-zA-Z0-9]{6,16}$/.test(q.get('qr')||'')?q.get('qr'):'', utm_source:pick('utm_source'), utm_medium:pick('utm_medium'), utm_campaign:pick('utm_campaign'),
+      referrer:(document.referrer||'').slice(0,200), landing:(location.pathname+location.search).slice(0,200), at:new Date().toISOString() };
+    let old=null; try{ old=JSON.parse(localStorage.getItem(K)||'null'); }catch(e){}
+    if(old && Date.now()-Date.parse(old.at||0)>TTL) old=null;
+    if(fresh.qr || fresh.utm_source){ if(!old || !old.qr || fresh.qr){ try{ localStorage.setItem(K,JSON.stringify(fresh)); }catch(e){} return fresh; } }
+    return old;
+  }catch(e){ return null; } })();
 const DEMO_OFFERS = (()=>{ const def=DEMO_DEFAULT_HOSTS.includes(location.hostname); try{ const q=new URLSearchParams(location.search).get('demo'); if(q==='1') localStorage.setItem('sc_demo','1'); if(q==='0') localStorage.setItem('sc_demo','0'); const v=localStorage.getItem('sc_demo'); return v==='1' || (v===null && def); }catch(e){ return /[?&]demo=1/.test(location.search) || (def && !/[?&]demo=0/.test(location.search)); } })();
 const LEAD_POLL_MS = 8000;
 /* Super Admin : ouvrir l'app avec ?admin=<clé> (gardé sur l'appareil), ?admin=0 pour revenir en vue client.
@@ -1955,7 +1966,8 @@ function screenFor(c){ if(c.status==='annulee') return 'prep';
 const validOffers = c => ((c.search&&c.search.offers)||[]).filter(o=>o.status==='valid' && Date.now()<o.expiresAt);
 function bestOffer(c){ return validOffers(c).reduce((m,o)=>!m||o.amount>m.amount?o:m, null); }
 function bestSteps(c){ let m=-Infinity; return validOffers(c).slice().sort((a,b)=>a.at-b.at).filter(o=>o.amount>m && (m=o.amount, true)); } // chaque nouvelle meilleure offre
-async function leadApi(body){ const r=await fetch('/api/lead',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+async function leadApi(body){ if(body && body.action==='create' && body.lead && LEAD_SOURCE && !body.lead.source) body={...body, lead:{...body.lead, source:LEAD_SOURCE}};
+  const r=await fetch('/api/lead',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({error:'HTTP '+r.status})); if(!r.ok){ const e=new Error(j.error||'erreur'); e.status=r.status; throw e; } return j; }
 let starting=false;
 /* Fiche 360inspek en « Brouillon » dès l'offre initiale (démo comprise) : VIN, client, réponses et montant, sans photos.
