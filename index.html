@@ -29,53 +29,19 @@ button{cursor:pointer}
 h1,h2,h3{font-family:var(--f-display);font-weight:600;letter-spacing:-.025em;margin:0;text-wrap:balance}
 .num{font-variant-numeric:tabular-nums}
 #app{max-width:520px;margin:0 auto;min-height:100%;padding-bottom:110px}
-/* ===== En-tête du site shopicar.com, copie conforme (components/header du site : fond blanc, logo noir, liens, Se connecter,
-   Offre instantanée, langue; menu latéral sous 1024 px). Couleurs Tailwind : gray-100 f3f4f6, gray-300 d1d5db, gray-500 6b7280,
-   gray-700 374151, gray-800 1f2937, gray-900 111827. ===== */
+/* ===== En-tête au style du site shopicar.com (components/header du site : fond blanc, logo noir, police système) :
+   logo + « Mon garage » + langue. Couleurs Tailwind : gray-100 f3f4f6, gray-300 d1d5db, gray-700 374151, gray-900 111827. ===== */
 .shd{background:#fff;border-bottom:1px solid #f3f4f6;font-family:-apple-system,"system-ui","Segoe UI",Roboto,Helvetica,Arial,sans-serif;letter-spacing:normal;line-height:1.5;color:#374151;position:relative;z-index:40}
 .shd *{box-sizing:border-box}
 .shd a{text-decoration:none;color:inherit}
 .shd-in{max-width:1280px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 20px) 16px 20px}
 .shd-logo{display:flex;align-items:center}.shd-logo img{height:32px;width:auto;display:block}
-.shd-nav{display:none;align-items:center;gap:24px;font-size:16px;font-weight:300;color:#374151}
-.shd-nav>a,.shd-ab>button{border-radius:6px;padding:8px 12px;line-height:24px}
-.shd-nav>a:hover,.shd-ab>button:hover{color:#111827}
-.shd-ab{position:relative}
-.shd-ab>button{display:flex;align-items:center;gap:4px;background:none;border:0;font:inherit;font-weight:300;color:inherit;cursor:pointer}
-.shd-ab>button svg{width:16px;height:16px;color:#6b7280}
-.shd-menu{position:absolute;left:0;top:100%;z-index:20;min-width:260px;border-radius:8px;border:1px solid #f3f4f6;background:#fff;padding:20px 40px 20px 24px;font-size:16px;box-shadow:0 20px 25px -5px rgba(0,0,0,.1),0 8px 10px -6px rgba(0,0,0,.1);display:flex;flex-direction:column;gap:16px;visibility:hidden;opacity:0;transition:opacity .15s ease-out}
-.shd-ab:hover .shd-menu,.shd-ab:focus-within .shd-menu{visibility:visible;opacity:1}
-.shd-menu a{color:#374151;line-height:24px}.shd-menu a:hover{color:#111827}
-.shd-r{display:flex;align-items:center;gap:16px}
-.shd-sign,.shd-cta,.shd-lang{display:none}
-.shd-sign{border-radius:5px;border:1px solid #d1d5db;padding:10px 28px;font-size:14px;font-weight:500;line-height:20px;color:#374151;align-items:center;justify-content:center}
-.shd-sign:hover{background:#f9fafb;color:#111827}
-.shd .shd-cta{border-radius:9999px;background:#111827;padding:10px 32px;font-size:14px;font-weight:600;line-height:20px;color:#fff;box-shadow:0 1px 2px 0 rgba(0,0,0,.05);transition:background .15s}
-.shd .shd-cta:hover{background:#1f2937}
+.shd-brand{display:flex;align-items:center;gap:16px;min-width:0}
+.shd-sep{width:1px;height:28px;background:#d1d5db}
+.shd .shd-garage{font-size:20px;font-weight:600;color:#111827;letter-spacing:-.01em;white-space:nowrap}
+@media (max-width:420px){ .shd-logo img{height:26px} .shd .shd-garage{font-size:17px} .shd-brand{gap:12px} .shd-sep{height:22px} }
 .shd-lang{font-size:14px;font-weight:500;line-height:20px;color:#374151}.shd-lang:hover{color:#111827}
-.shd-burger{display:flex;width:32px;height:32px;align-items:center;justify-content:center;color:#1f2937;background:none;border:0;padding:0;cursor:pointer}
-.shd-burger svg{width:32px;height:32px}
-.shd-sheet{position:fixed;inset:0;z-index:60;display:flex;justify-content:flex-end;font-size:14px;opacity:0;pointer-events:none;transition:opacity .3s}
-.shd-sheet.open{opacity:1;pointer-events:auto}
-.shd-ov{position:absolute;inset:0;background:rgba(0,0,0,.4);border:0;padding:0}
-.shd-panel{position:relative;height:100%;width:100%;max-width:384px;background:#fff;padding:24px;box-shadow:0 25px 50px -12px rgba(0,0,0,.25);overflow-y:auto;transform:translateX(100%);transition:transform .3s}
-.shd-sheet.open .shd-panel{transform:none}
-.shd-ph{margin-bottom:32px;display:flex;align-items:center;justify-content:space-between}
-.shd-x{background:none;border:0;padding:0;color:#6b7280;cursor:pointer;display:flex}.shd-x svg{width:24px;height:24px}
-.shd-mnav{margin-top:24px;display:flex;flex-direction:column;gap:24px;color:#374151}
-.shd-mnav>a,.shd-mab>span{font-size:18px;font-weight:300;color:#374151;line-height:28px}
-.shd-mab{display:flex;flex-direction:column;gap:16px}
-.shd-msub{margin-left:16px;display:flex;flex-direction:column;gap:12px;font-size:16px;font-weight:300;color:#4b5563}
-.shd-mact{display:flex;flex-direction:column;gap:12px}
-.shd-mact .m-sign{margin-top:16px;width:100%;border-radius:6px;border:1px solid #e5e7eb;padding:12px 16px;text-align:center;font-size:16px;font-weight:500;color:#374151}
-.shd-mact .m-cta{border-radius:9999px;background:#111827;padding:12px 24px;text-align:center;font-size:16px;font-weight:500;color:#fff}
-.shd-mact .m-lang{text-align:center;font-size:16px;font-weight:300;color:#374151}
-@media (min-width:1024px){
-  .shd-in{padding:calc(env(safe-area-inset-top) + 16px) 24px 16px}
-  .shd-nav{display:flex}
-  .shd-sign{display:inline-flex}.shd .shd-cta,.shd-lang{display:inline-block}
-  .shd-burger,.shd-sheet{display:none}
-}
+@media (min-width:1024px){ .shd-in{padding:calc(env(safe-area-inset-top) + 16px) 24px 16px} }
 /* Sous-barre de l'app (retour, étape, Mon profil), sous l'en-tête du site */
 .top{background:#fff;color:#111827;border-bottom:1px solid #f3f4f6;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px}
 .top:empty,.top.blank{display:none}
@@ -571,42 +537,19 @@ function setLang(l){ if(!LANGS.includes(l) || l===LANG) return; LANG=l; BASE='/'
   const rest=location.pathname.replace(/^\/(en-ca|fr-ca)\/garage/,'')||'/';
   try{ history.replaceState(history.state,'',BASE+rest+location.search+location.hash); }catch(e){}
   applyLang(); const m=$('#modal'); if(m && !EN()) m.innerHTML=''; rerender(); if(EN()) I18N.walk(document.body); }
-/* En-tête du site shopicar.com (copie conforme du composant components/header/header-client.tsx du site, mêmes liens et libellés).
-   Le lien de langue change la langue de l'app sur place (setLang). */
+/* En-tête au style du site shopicar.com (fond blanc, logo noir, police et couleurs du composant components/header du site),
+   réduit au logo, au nom « Mon garage » et au lien de langue (le lien de langue change la langue de l'app sur place, setLang). */
 const SITE_NAV = {
-  'en-ca': { home:['/en-ca/home','Home'], sell:['/en-ca/sell-my-car','Sell my car'], guide:['/en-ca/cars-guide','Cars Guide'], faq:['/en-ca/faq','FAQ'], about:'About',
-    aboutUs:['/en-ca/about-us','About us'], mission:['/en-ca/mission-and-team','Mission and team'], testi:['/en-ca/testimonials','Testimonials'], careers:['/en-ca/careers','Careers'],
-    contact:['/en-ca/contact-us','Contact us'], blog:['/en-ca/blog','Blog'], sign:['https://buyonline.shopicar.com/en-ca/login','Sign in'],
-    quote:['https://account.shopicar.com/en-ca/trade-in/basic-information','Get instant quote'], other:'Français' },
-  'fr-ca': { home:['/fr-ca/accueil','Accueil'], sell:['/fr-ca/vendre-ma-voiture','Vendre ma voiture'], guide:['/fr-ca/guide-des-voitures','Guide des voitures'], faq:['/fr-ca/faq','FAQ'], about:'À propos',
-    aboutUs:['/fr-ca/a-propos-de-nous','A propos de nous'], mission:['/fr-ca/mission-et-equipe','Mission et équipe'], testi:['/fr-ca/temoignages','Témoignages'], careers:['/fr-ca/emplois','Emplois'],
-    contact:['/fr-ca/nous-joindre','Nous joindre'], blog:['/fr-ca/blog','Blog'], sign:['https://buyonline.shopicar.com/fr-ca/login','Se connecter'],
-    quote:['https://account.shopicar.com/fr-ca/trade-in/basic-information','Offre instantanée'], other:'English' },
+  'en-ca': { home:['/en-ca/home','Home'], other:'Français' },
+  'fr-ca': { home:['/fr-ca/accueil','Accueil'], other:'English' },
 };
-const SVG_CHEV='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-const SVG_MENU='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>';
-const SVG_X='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
 function renderSiteHeader(){ const el=document.getElementById('site-hd'); if(!el) return; const n=SITE_NAV[LANG]; const other=EN()?'fr-ca':'en-ca';
-  const a=(k,cls='')=>`<a href="${n[k][0]}"${cls?` class="${cls}"`:''}>${n[k][1]}</a>`;
-  const ext=(k,cls)=>`<a href="${n[k][0]}" class="${cls}"${k==='quote'?' target="_blank" rel="noreferrer"':''}>${n[k][1]}</a>`;
-  const lang=cls=>`<a href="/${other}/garage/" class="${cls}" data-act="lang" data-lang="${other}" hreflang="${EN()?'fr-CA':'en-CA'}">${n.other}</a>`;
   el.innerHTML=`<div class="shd-in">
-  <a href="${n.home[0]}" title="${n.home[1]}" class="shd-logo"><img src="${BASE}/shopicar-logo-black.png" alt="Shopicar Logo"></a>
-  <nav class="shd-nav">${a('sell')}${a('guide')}${a('faq')}
-    <div class="shd-ab"><button type="button" aria-haspopup="menu" aria-controls="shd-about">${n.about}${SVG_CHEV}</button>
-      <div id="shd-about" role="menu" class="shd-menu">${a('mission')}${a('testi')}${a('careers')}${a('contact')}</div></div>
-    ${a('blog')}</nav>
-  <div class="shd-r">${ext('sign','shd-sign')}${ext('quote','shd-cta')}${lang('shd-lang')}
-    <button type="button" class="shd-burger" aria-label="Toggle menu" data-shd="open">${SVG_MENU}</button>
-    <div class="shd-sheet" aria-hidden="true"><button type="button" class="shd-ov" aria-label="Close menu" data-shd="close"></button>
-      <div class="shd-panel"><div class="shd-ph"><span>&nbsp;</span><button type="button" class="shd-x" aria-label="Close menu" data-shd="close">${SVG_X}</button></div>
-        <nav class="shd-mnav">${a('sell')}${a('faq')}${a('blog')}
-          <div class="shd-mab"><span>${n.about}</span><div class="shd-msub">${a('aboutUs')}${a('mission')}${a('testi')}${a('careers')}${a('contact')}</div></div>
-          <div class="shd-mact">${ext('sign','m-sign')}${ext('quote','m-cta')}${lang('m-lang')}</div></nav></div></div>
-  </div></div>`; }
-document.addEventListener('click', e=>{ const b=e.target.closest('[data-shd]'); const sh=document.querySelector('.shd-sheet'); if(!sh) return;
-  if(b){ const open=b.dataset.shd==='open'; sh.classList.toggle('open',open); sh.setAttribute('aria-hidden',String(!open)); document.body.style.overflow=open?'hidden':''; }
-  else if(e.target.closest('.shd-sheet a')){ sh.classList.remove('open'); sh.setAttribute('aria-hidden','true'); document.body.style.overflow=''; } });
+  <div class="shd-brand"><a href="${n.home[0]}" title="${n.home[1]}" class="shd-logo"><img src="${BASE}/shopicar-logo-black.png" alt="Shopicar Logo"></a>
+    <span class="shd-sep" aria-hidden="true"></span><a href="${BASE}/" class="shd-garage" data-act="tab-garage">${EN()?'My garage':'Mon garage'}</a></div>
+  <a href="/${other}/garage/" class="shd-lang" data-act="lang" data-lang="${other}" hreflang="${EN()?'fr-CA':'en-CA'}">${n.other}</a>
+  </div>`; }
+document.addEventListener('click', e=>{ if(e.target.closest('.shd-garage')) e.preventDefault(); }, true); // « Mon garage » : ouvre l'onglet sans recharger
 const langBtn = () => `<a class="lang-sw" href="/${EN()?'fr-ca':'en-ca'}/garage/" data-act="lang" data-lang="${EN()?'fr-ca':'en-ca'}" hreflang="${EN()?'fr-CA':'en-CA'}" lang="${EN()?'fr':'en'}" data-noi18n aria-label="${EN()?'Version française':'English version'}">${EN()?'FR':'EN'}</a>`;
 const DEMO_DEFAULT_HOSTS = ['ai.shopicar.com', 'www.shopicar.com', 'shopicar.com', 'staging.shopicar.com'];
 // Provenance du visiteur (QR dynamique agent.shopicar.com/q/<code> → ?qr=<code>&utm_…) : premier contact gardé 30 jours sur l'appareil,
