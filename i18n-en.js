@@ -783,7 +783,40 @@ window.I18N_EN = {
 "Échappement modifié": "Modified exhaust",
 "Modifications de performance": "Performance modifications",
 "Wrap à retirer": "Wrap to remove",
-"Système de son modifié": "Modified sound system"
+"Système de son modifié": "Modified sound system",
+"Quel est le NIV (numéro d'identification) de votre véhicule ?": "What is your vehicle's VIN (vehicle identification number)?",
+"17 caractères. Il est sur le montant de la porte conducteur, au bas du pare-brise côté conducteur, ou sur votre certificat d'immatriculation.": "17 characters. It's on the driver's door jamb, at the bottom of the windshield on the driver's side, or on your registration certificate.",
+"ex. 2HGFC2F59KH000000": "e.g. 2HGFC2F59KH000000",
+"Je n'ai pas mon NIV": "I don't have my VIN",
+"Est-ce bien votre véhicule ?": "Is this your vehicle?",
+"Oui, c'est bien mon auto": "Yes, that's my car",
+"Non, je corrige": "No, let me correct it",
+"Quelle est l'année du véhicule ?": "What year is the vehicle?",
+"ex. 2021": "e.g. 2021",
+"Quelle est la marque ?": "What is the make?",
+"ex. Toyota": "e.g. Toyota",
+"Quel est le modèle ?": "What is the model?",
+"ex. RAV4": "e.g. RAV4",
+"Quelle est la version ?": "What is the trim?",
+"Aucune de ces options": "None of these options",
+"Passer": "Skip",
+"Évaluer mon véhicule": "Evaluate my vehicle",
+"Arrêter l'évaluation": "Stop the evaluation",
+"Merci! J'ai toutes vos réponses. Je calcule votre offre initiale maintenant.": "Thank you! I have all your answers. I'm calculating your initial offer now.",
+"Pas de problème! Je vous pose les mêmes questions que le formulaire, une à la fois, puis je calcule votre offre.": "No problem! I'll ask you the same questions as the form, one at a time, then I'll calculate your offer.",
+"Parfait! Je vous pose les mêmes questions que le formulaire, une à la fois, puis je calcule votre offre.": "Perfect! I'll ask you the same questions as the form, one at a time, then I'll calculate your offer.",
+"D'accord, j'arrête l'évaluation. Vous pouvez la reprendre quand vous voulez.": "OK, I've stopped the evaluation. You can resume it whenever you like.",
+"Choisissez une des réponses ci-dessous.": "Choose one of the answers below.",
+"Choisissez une ou plusieurs réponses ci-dessous, puis « Continuer ».": "Choose one or more answers below, then \"Continue\".",
+"Le NIV doit avoir 17 caractères (lettres I, O, Q exclues). Vérifiez-le ou choisissez « Je n'ai pas mon NIV ».": "The VIN must have 17 characters (letters I, O, Q excluded). Check it or choose \"I don't have my VIN\".",
+"Je n'ai pas pu identifier tout le véhicule avec ce NIV. Complétons ensemble.": "I couldn't identify the whole vehicle from this VIN. Let's complete it together.",
+"Ce renseignement est requis.": "This information is required.",
+"Entrez un nombre, par exemple 84 500.": "Enter a number, for example 84,500.",
+"Bonjour ! Moi c'est Julia de Shopicar. Je peux vous aider avec votre offre, vos documents ou votre cueillette. Qu'est-ce que je peux faire pour vous ?": "Hello! I'm Julia from Shopicar. I can help you with your offer, your documents or your pickup. What can I do for you?",
+"Courriel": "Email",
+"ex. vous@exemple.com": "e.g. you@example.com",
+"Pour vous joindre au sujet de votre dossier.": "To reach you about your file.",
+"Entrez une adresse courriel valide (ex. vous@exemple.com).": "Enter a valid email address (e.g. you@example.com)."
 },
 "rules": [
 [
@@ -875,8 +908,16 @@ window.I18N_EN = {
 "Carfax damage of $$1 according to the client"
 ],
 [
+"Entrez une année entre 1981 et ([0-9]+)\\.",
+"Enter a year between 1981 and $1."
+],
+[
 "par\\ rapport\\ à\\ votre\\ offre\\ initiale\\ \\(([\\s\\S]*?)\\)\\.",
 "compared with your initial offer ($1)."
+],
+[
+"Identifié avec votre NIV : ([\\s\\S]*?)\\.",
+"Identified with your VIN: $1."
 ],
 [
 "Archiver\\ toutes\\ les\\ autos\\ expirées\\ \\(([\\s\\S]*?)\\)",
@@ -941,6 +982,10 @@ window.I18N_EN = {
 [
 "Titre\\ reconstruit\\ \\(VGA\\)\\ :\\ −([\\s\\S]*?)\\ %",
 "Rebuilt title (VGA): −$1%"
+],
+[
+"Année entre 1981 et ([0-9]+)\\.",
+"a year between 1981 and $1."
 ],
 [
 "Votre\\ année,\\ votre\\ version([\\s\\S]*?)\\.",

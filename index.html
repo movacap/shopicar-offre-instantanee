@@ -876,13 +876,16 @@ const STEPS=[
   {id:'recherche', label:'Quel modèle de voiture recherchez-vous ?', type:'text', req:true, show:a=>a.transaction===TX_TRADE, ph:'ex. Toyota RAV4 2022 ou plus récent', hint:'Marque, modèle, année ou budget : un conseiller Shopicar vous proposera des autos qui correspondent.'},
   {id:'quand', label:'Quand voulez-vous vendre ?', type:'single', req:true, opts:['Cette semaine','D\'ici 3 mois','Je veux juste savoir']},
   {id:'nom', label:'Nom complet', type:'text', req:true, ph:'Prénom et nom', hint:'Le nom inscrit sur votre certificat d\'immatriculation.'},
+  {id:'email', label:'Courriel', type:'email', req:true, ph:'ex. vous@exemple.com', hint:'Pour vous joindre au sujet de votre dossier.'},
   {id:'cell', label:'Cellulaire', type:'tel', req:true, ph:'514 555-0123', hint:"Votre offre est sauvegardée dans votre garage. Julia vous texte seulement pour votre dossier."}
  ]}
 ];
 function visibleQs(step, a){ return STEPS[step].qs.filter(q=>!q.show || q.show(a)); }
+const EMAIL_RX=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 function answered(q,a){ const v=a[q.id]; if(q.id==='roulable') return v==='Oui'; /* aucune offre si le véhicule ne roule pas */ if(!q.req) return true; if(q.type==='multi') return Array.isArray(v)&&v.length>0;
   if(q.id==='nom') return String(v||'').trim().split(/\s+/).filter(w=>w.length>1).length>=2;
   if(q.id==='cell') return String(v||'').replace(/\D/g,'').length>=10;
+  if(q.id==='email') return EMAIL_RX.test(String(v||'').trim());
   if(q.id==='postal') return /^[A-Za-z]\d[A-Za-z]\s?\d[A-Za-z]\d$/.test(String(v||'').trim());
   if(q.type==='number') return Number(String(v||'').replace(/[^\d]/g,''))>0 || (q.id==='solde' && String(v)==='0');
   return v!==undefined && String(v).trim()!==''; }
@@ -1005,9 +1008,9 @@ function qHTML(q,a){
     inner=`<div class="photos">${S.draft.photos.map((p,i)=>`<div class="ph"><img src="${p}" alt="Photo ${i+1}"><button data-act="rmphoto" data-i="${i}" aria-label="Retirer">×</button></div>`).join('')}
       ${S.draft.photos.length<6?`<label class="add" for="photoFile">+ Ajouter<br>des photos</label>`:''}</div>`;
   } else {
-    inner=`<input id="q_${q.id}" class="inp" data-qi="${q.id}" ${q.type==='number'?'inputmode="numeric"':''} ${q.type==='tel'?'type="tel" inputmode="tel"':''} value="${esc(val||'')}" placeholder="${esc(q.ph||'')}">`;
+    inner=`<input id="q_${q.id}" class="inp" data-qi="${q.id}" ${q.type==='number'?'inputmode="numeric"':''} ${q.type==='tel'?'type="tel" inputmode="tel"':''}${q.type==='email'?'type="email" inputmode="email" autocomplete="email"':''} value="${esc(val||'')}" placeholder="${esc(q.ph||'')}">`;
   }
-  return `<div class="q"><span class="ql">${q.type==='text'||q.type==='number'||q.type==='tel'?`<label for="q_${q.id}">${esc(q.label)}${q.suffix?` (${q.suffix})`:''}</label>`:esc(q.label)}</span>${q.hint?`<span class="hint">${esc(q.hint)}</span>`:''}${inner}</div>`;
+  return `<div class="q"><span class="ql">${q.type==='text'||q.type==='number'||q.type==='tel'||q.type==='email'?`<label for="q_${q.id}">${esc(q.label)}${q.suffix?` (${q.suffix})`:''}</label>`:esc(q.label)}</span>${q.hint?`<span class="hint">${esc(q.hint)}</span>`:''}${inner}</div>`;
 }
 function vQuiz(){ const st=S.step, a=S.draft.answers; const noRun=a.roulable==='Non'; const qs=visibleQs(st,a).filter(q=>!noRun||q.id==='roulable'); const ok=qs.every(q=>answered(q,a));
   return `${topbar(vTitle(S.draft.vehicle||{}), 'quiz-back')}
@@ -1899,7 +1902,11 @@ document.addEventListener('click', async e=>{
   else if(a==='rdv-save'){ saveRdv(); }
   else if(a==='close'){ if(el.classList.contains('sheet-bg') && e.target!==el) return; $('#modal').innerHTML=''; } // fond : fermer seulement si on touche le fond lui-même
   else if(a==='julia'){ openJulia(); }
-  else if(a==='julia-novin'){ openJulia("Je n'ai pas mon NIV sous la main. Comment je fais ?"); }
+  else if(a==='julia-novin'){ openJulia(); jiStart(true); }
+  else if(a==='ji-start'){ jiStart(false); }
+  else if(a==='ji-pick'){ jiPick(el.dataset.v); }
+  else if(a==='ji-multi-ok'){ jiMultiOk(); }
+  else if(a==='ji-stop'){ jiStop(); }
   else if(a==='julia-send'){ sendJulia(); }
   else if(a==='reeval'){ const c=S.current; S.draft={ id:uid(), vin:c.vin, vinOk:true, vehicle:Object.assign({},c.vehicle), answers:Object.assign({},c.answers), photos:(c.photos||[]).slice(), photoBlobs:[], replaces:c.id }; S.step=0; go('quiz'); }
 });
@@ -2001,7 +2008,7 @@ Réponds UNIQUEMENT en JSON, en français pour les champs descriptifs :
 function answersText(a){ const L=[]; const add=(k,v)=>{ if(v!==undefined&&v!==''&&!(Array.isArray(v)&&!v.length)) L.push(`- ${k} : ${Array.isArray(v)?v.join(', '):v}`); };
   add('Kilométrage',a.km+' km'); add('Code postal',a.postal); add('Couleur',a.couleur); add('Transmission',a.transmission); add('Propriété',a.propriete); add('Financement',a.finance); if(a.finance!=='Payée au complet') add('Solde du prêt',a.solde+' $');
   add('État général',a.condition); add('Extérieur',a.ext); add('Rouille',a.rouille); add('Intérieur',a.int); add('Odeur',a.odeur); add('Voyants / mécanique',a.voyants); add('Roulable',a.roulable); add('Accidents / réclamations',a.accidents); if(a.accidents==='Oui'&&String(a.accidentMontant||'').replace(/\D/g,'')) add('Montant des dommages au Carfax',Number(String(a.accidentMontant).replace(/\D/g,'')).toLocaleString(LOC())+' $');
-  add('Équipement identifié par le NIV',a.equipementNiv); add('Options déclarées (à vérifier en photos)',a.equipement); add('Titre / historique',a.titre); add('Clés',a.cles); add('Pneus inclus',a.pneus); add('Âge des pneus installés',a.pneusAge); add('Jantes',a.mags); add('Modifications',a.modifs); add('Intention de vente',a.quand); return L.join('\n'); }
+  add('Équipement identifié par le NIV',a.equipementNiv); add('Options déclarées (à vérifier en photos)',a.equipement); add('Titre / historique',a.titre); add('Clés',a.cles); add('Pneus inclus',a.pneus); add('Âge des pneus installés',a.pneusAge); add('Jantes',a.mags); add('Modifications',a.modifs); add('Intention de vente',a.quand); add('Courriel',a.email); return L.join('\n'); }
 
 let loadTimer=null;
 /* Barre de progression du calcul (déc. 2026) : avance vite au début, puis ralentit sans jamais atteindre 100 % avant la réponse du serveur. */
@@ -2249,19 +2256,122 @@ function openJulia(prefill){ if(!S.chat.length) S.chat.push({role:'assistant',co
   renderJulia(); if(prefill){ $('#jin').value=prefill; sendJulia(); } }
 function renderJulia(typing){ $('#modal').innerHTML=`<div class="sheet-bg" data-act="close"><div class="sheet" style="height:86%">
   <div class="hd"><div style="display:flex;gap:10px;align-items:center"><div class="julia-av">J</div><div><b>Julia</b><div class="muted small">Shopicar · répond par texto</div></div></div><button class="x" data-act="close" aria-label="Fermer">×</button></div>
-  <div class="bd" id="jbd"><div class="chat">${S.chat.map(m=>`<div class="msg ${m.role==='user'?'u':'j'}">${esc(m.content)}</div>`).join('')}${typing?'<div class="msg j"><span class="spin" style="display:inline-block;width:16px;height:16px;border-width:2px"></span></div>':''}</div></div>
-  <div class="chatbar"><input id="jin" class="inp" placeholder="Écrivez à Julia…" autocomplete="off"><button class="btn pri" data-act="julia-send">Envoyer</button></div></div></div>`;
-  const b=$('#jbd'); b.scrollTop=b.scrollHeight; }
+  <div class="bd" id="jbd"><div class="chat">${S.chat.map(m=>m.ji?`<div class="msg j">${jiBubble(m.ji)}</div>`:`<div class="msg ${m.role==='user'?'u':'j'}">${esc(m.content)}</div>`).join('')}${typing?'<div class="msg j"><span class="spin" style="display:inline-block;width:16px;height:16px;border-width:2px"></span></div>':''}</div>
+  ${typing?'':jiChips()}</div>
+  <div class="chatbar"><input id="jin" class="inp" placeholder="${esc(jiPlaceholder())}" autocomplete="off" ${JI&&JI.cur&&/^(number|tel|email)$/.test(jiType(JI.cur))?'inputmode="'+({tel:'tel',email:'email'}[jiType(JI.cur)]||'numeric')+'"':''}><button class="btn pri" data-act="julia-send">Envoyer</button></div></div></div>`;
+  const b=$('#jbd'); b.scrollTop=b.scrollHeight; const i=$('#jin'); if(i && JI && JI.cur && !/^(single|multi)$/.test(jiType(JI.cur))) setTimeout(()=>i.focus(),30); }
 let jBusy=false;
-async function sendJulia(){ const inp=$('#jin'); const t=(inp&&inp.value||'').trim(); if(!t||jBusy) return; S.chat.push({role:'user',content:t}); jBusy=true; renderJulia(true);
+async function sendJulia(){ const inp=$('#jin'); const t=(inp&&inp.value||'').trim(); if(!t||jBusy) return; if(JI){ inp.value=''; jiAnswer(t, t); return; } S.chat.push({role:'user',content:t}); jBusy=true; renderJulia(true);
   const sys=`Tu es Julia, conseillère de Shopicar, entreprise québécoise qui achète les véhicules des particuliers. Tu écris comme par texto : 1 à 3 phrases, chaleureuse, français québécois neutre, vouvoiement (toujours « vous », jamais « tu »), pas d'emoji en excès.
-Règles : ${!(S.current&&!S.current.estimate)?'l\'offre est basée sur les données du marché (véhicules semblables à vendre au Québec) et les caractéristiques du véhicule; ne parle jamais de marge, de valeur wholesale, de frais internes ni du modèle d\'affaires de Shopicar; ensuite Shopicar cherche le meilleur prix et seules les offres validées par Shopicar comptent. Ce n\'est pas une enchère et tu ne nommes jamais d\'acheteur ou de concessionnaire;':'l\'offre est ferme et sans négociation, basée sur la valeur wholesale moins le frais Shopicar ('+money(FEE_MIN)+' à '+money(FEE_MAX)+' selon la valeur, montant exact dans le dossier);'} ne change jamais un montant et ne promets rien hors des conditions (Carfax conforme, état confirmé par inspection de 15 à 20 min, aucune dette non déclarée au RDPRM). Si le client veut discuter du prix ou parler à quelqu'un, propose un conseiller (bouton « ${S.current&&S.current.estimate?'Parler à un conseiller Shopicar':'Planifier un appel'} »). Sans NIV : il est au bas du pare-brise côté conducteur, sur le montant de la porte conducteur, sur le certificat d'immatriculation SAAQ ou la carte d'assurance; on peut aussi prendre une photo dans l'app. Paiement par virement le jour de la cueillette; on rembourse le prêteur directement.
+Règles : ${!(S.current&&!S.current.estimate)?'l\'offre est basée sur les données du marché (véhicules semblables à vendre au Québec) et les caractéristiques du véhicule; ne parle jamais de marge, de valeur wholesale, de frais internes ni du modèle d\'affaires de Shopicar; ensuite Shopicar cherche le meilleur prix et seules les offres validées par Shopicar comptent. Ce n\'est pas une enchère et tu ne nommes jamais d\'acheteur ou de concessionnaire;':'l\'offre est ferme et sans négociation, basée sur la valeur wholesale moins le frais Shopicar ('+money(FEE_MIN)+' à '+money(FEE_MAX)+' selon la valeur, montant exact dans le dossier);'} si le client veut faire évaluer un véhicule, obtenir une offre ou vendre une auto (pour une nouvelle auto ou une auto pas encore évaluée), réponds UNIQUEMENT par le mot-clé [EVALUER] et rien d'autre : l'app lui pose alors les questions du formulaire; ne pose jamais toi-même les questions d'évaluation; ne change jamais un montant et ne promets rien hors des conditions (Carfax conforme, état confirmé par inspection de 15 à 20 min, aucune dette non déclarée au RDPRM). Si le client veut discuter du prix ou parler à quelqu'un, propose un conseiller (bouton « ${S.current&&S.current.estimate?'Parler à un conseiller Shopicar':'Planifier un appel'} »). Sans NIV : il est au bas du pare-brise côté conducteur, sur le montant de la porte conducteur, sur le certificat d'immatriculation SAAQ ou la carte d'assurance; on peut aussi prendre une photo dans l'app. Paiement par virement le jour de la cueillette; on rembourse le prêteur directement.
 ${juliaContext()}${EN()?`\nLANGUE : le client utilise la version anglaise de l'app. Réponds toujours en anglais canadien, ton poli et professionnel, mêmes règles (montants au format $12,500).`:''}`;
   const msgs=S.chat.slice(-12).map(m=>({role:m.role,content:m.content})); while(msgs.length&&msgs[0].role!=='user') msgs.shift();
   if(msgs.length) msgs[0]={role:'user',content:`[Contexte pour Julia, ne pas citer]\n${sys}\n\n[Message du client]\n${msgs[0].content}`};
-  try{ const r=await ask(msgs,{modelTier:'quick', cache:false}); S.chat.push({role:'assistant',content:r.trim()}); }
+  try{ const r=await ask(msgs,{modelTier:'quick', cache:false}); if(/\[EVALUER\]/.test(r)){ jBusy=false; jiStart(); return; } S.chat.push({role:'assistant',content:r.trim()}); }
   catch(e){ S.chat.push({role:'assistant',content: e.code==='not_granted'?"Je ne suis pas disponible dans cette vue. Ouvrez l'app dans Claude pour me parler.":"Petit pépin de mon côté, réessayez dans un instant."}); }
   jBusy=false; renderJulia(); }
+
+
+/* ============ JULIA : évaluation guidée ============
+   Julia pose exactement les questions du formulaire (STEPS : mêmes libellés, mêmes choix, mêmes conditions et validations),
+   une à la fois, avec les choix en boutons. Les réponses vont dans un brouillon identique à celui du formulaire; à la fin,
+   même suite que le formulaire : confirmation du cellulaire par code texto si nécessaire, puis runValuation (calcul de l'offre
+   initiale, auto ajoutée à Mon garage, fiche « Brouillon » dans 360inspek). */
+let JI=null;
+const JI_Q = {
+  _vin:{ id:'_vin', label:'Quel est le NIV (numéro d\'identification) de votre véhicule ?', hint:'17 caractères. Il est sur le montant de la porte conducteur, au bas du pare-brise côté conducteur, ou sur votre certificat d\'immatriculation.', type:'text', ph:'ex. 2HGFC2F59KH000000', alt:'Je n\'ai pas mon NIV' },
+  _vehok:{ id:'_vehok', label:'Est-ce bien votre véhicule ?', type:'single', opts:['Oui, c\'est bien mon auto','Non, je corrige'] },
+  _year:{ id:'_year', label:'Quelle est l\'année du véhicule ?', type:'number', ph:'ex. 2021' },
+  _make:{ id:'_make', label:'Quelle est la marque ?', type:'text', ph:'ex. Toyota' },
+  _model:{ id:'_model', label:'Quel est le modèle ?', type:'text', ph:'ex. RAV4' },
+  _trim:{ id:'_trim', label:'Quelle est la version ?', hint:'Telle qu\'écrite sur votre auto ou votre contrat', type:'single' },
+  _trimtxt:{ id:'_trimtxt', label:'Quelle est la version ?', hint:'Telle qu\'écrite sur votre auto ou votre contrat', type:'text', ph:'ex. A-Spec, EX-L, Limited', alt:'Je ne sais pas' },
+  _opts:{ id:'_opts', label:'Votre auto a-t-elle ces options ?', hint:'Cochez seulement celles installées en usine. Nous les vérifions sur les photos.', type:'multi' },
+};
+const JI_NONE_OPT='Aucune de ces options', JI_NSP='Je ne sais pas', JI_OTHER='Autre', JI_SKIP='Passer';
+const jiQ = id => JI_Q[id] || STEPS.flatMap(st=>st.qs).find(q=>q.id===id);
+const jiType = id => (jiQ(id)||{}).type;
+function jiOpts(id){ const q=jiQ(id), d=JI.d, v=d.vehicle||{};
+  if(id==='_trim') return (v.trims||[]).length ? [...v.trims, JI_OTHER, JI_NSP] : [JI_NSP];
+  if(id==='_opts'){ const o=cbbFor(v); return o ? [...o.aConfirmer.map(x=>x.label), JI_NONE_OPT] : [JI_NONE_OPT]; }
+  return q.opts||[]; }
+function jiBubble(id){ const q=jiQ(id); if(!q) return ''; return `<b>${esc(q.label)}${q.suffix?` (${esc(q.suffix)})`:''}</b>${q.hint?`<div class="small" style="opacity:.75;margin-top:4px">${esc(q.hint)}</div>`:''}`; }
+function jiPlaceholder(){ if(!JI||!JI.cur) return 'Écrivez à Julia…'; const q=jiQ(JI.cur); return q.ph || 'Écrivez à Julia…'; }
+function jiChips(){ if(!JI){ return S.current&&S.current.estimate ? '' : `<div class="chips" style="padding:4px 2px 10px"><button class="chip" data-act="ji-start">Évaluer mon véhicule</button></div>`; }
+  if(!JI.cur) return ''; const id=JI.cur, q=jiQ(id), t=q.type, a=JI.d.answers; let h='';
+  if(t==='single'||t==='multi'){ const sel = t==='multi' ? JI.multi : [];
+    h=jiOpts(id).map(o=>{ const on=sel.includes(o); return `<button class="chip ${on?'on':''}" aria-pressed="${on}" data-act="ji-pick" data-v="${esc(o)}">${esc(o)}</button>`; }).join('');
+    if(t==='multi') h+=`<button class="chip" style="background:var(--acc);color:#fff;border-color:var(--acc)" data-act="ji-multi-ok" ${JI.multi.length?'':'disabled'}>Continuer</button>`; }
+  else { const pre = id==='_trim'?'':(a[id]||''); if(pre && !/^_/.test(id)) h+=`<button class="chip" data-act="ji-pick" data-v="${esc(pre)}">${esc(pre)}</button>`;
+    if(q.alt) h+=`<button class="chip" data-act="ji-pick" data-v="${esc(q.alt)}">${esc(q.alt)}</button>`;
+    if(q.req===false) h+=`<button class="chip" data-act="ji-pick" data-v="${JI_SKIP}">${JI_SKIP}</button>`; }
+  return `<div class="chips" style="padding:4px 2px 6px">${h}</div><div style="padding:0 2px 10px"><button class="lnk small" data-act="ji-stop">Arrêter l'évaluation</button></div>`; }
+function jiSay(text){ S.chat.push({role:'assistant',content:text}); }
+function jiAsk(){ const id=jiNext(); JI.cur=null;
+  if(id==='_done'){ jiSay('Merci! J\'ai toutes vos réponses. Je calcule votre offre initiale maintenant.'); renderJulia(); setTimeout(jiFinish, 900); return; }
+  JI.cur=id; JI.multi=[]; if(jiType(id)==='multi'){ const a=JI.d.answers; if(id==='_opts') JI.multi=(a.equipement||[]).slice(); }
+  S.chat.push({role:'assistant', ji:id}); renderJulia(); }
+function jiNext(){ const d=JI.d, v=d.vehicle, a=d.answers;
+  if(!JI.vinDone) return '_vin';
+  if(JI.vehAsk) return '_vehok';
+  if(!v||!v.year) return '_year'; if(!v.make) return '_make'; if(!v.model) return '_model';
+  if(JI.trimTxt) return '_trimtxt';
+  if(!JI.trimDone){ if((v.trims||[]).length) return '_trim'; if(!String(v.trim||'').trim()) return '_trimtxt'; JI.trimDone=true; }
+  if(!JI.optDone){ const o=cbbFor(v); if(o && o.aConfirmer.length) return '_opts'; JI.optDone=true; }
+  for(let st=0; st<STEPS.length; st++) for(const q of STEPS[st].qs){ if(q.show && !q.show(a)) continue; if(!JI.asked[q.id]) return q.id; }
+  return '_done'; }
+function jiStart(noVin){ const d=newDraft(); JI={ d, cur:null, multi:[], asked:{}, vinDone:false, trimDone:false, optDone:false };
+  S.draft=d; jiSay(noVin ? 'Pas de problème! Je vous pose les mêmes questions que le formulaire, une à la fois, puis je calcule votre offre.' : 'Parfait! Je vous pose les mêmes questions que le formulaire, une à la fois, puis je calcule votre offre.');
+  if(noVin){ JI.vinDone=true; d.vehicle={}; } jiAsk(); }
+function jiStop(){ JI=null; jiSay('D\'accord, j\'arrête l\'évaluation. Vous pouvez la reprendre quand vous voulez.'); renderJulia(); }
+function jiPick(v){ const id=JI&&JI.cur; if(!id) return; const t=jiType(id);
+  if(t==='multi'){ const q=jiQ(id), none = id==='_opts'?JI_NONE_OPT:q.none; let m=JI.multi.slice();
+    if(v===none) m = m.includes(v)?[]:[v]; else { m=m.filter(x=>x!==none); m = m.includes(v)?m.filter(x=>x!==v):[...m,v]; }
+    JI.multi=m; renderJulia(); return; }
+  jiAnswer(v, v); }
+function jiMultiOk(){ if(!JI||!JI.cur||!JI.multi.length) return; jiAnswer(JI.multi.slice(), JI.multi.join(', ')); }
+function jiErr(msg){ jiSay(msg); S.chat.push({role:'assistant', ji:JI.cur}); renderJulia(); }
+async function jiAnswer(val, shown){ const id=JI.cur, q=jiQ(id); if(!id||!q) return; const d=JI.d, a=d.answers, t=q.type;
+  S.chat.push({role:'user', content:String(shown)});
+  const txt = Array.isArray(val) ? '' : String(val).trim();
+  // Choix uniques ou multiples tapés au clavier : on accepte le texte d'un des choix
+  if(t==='single' && !Array.isArray(val)){ const opts=jiOpts(id); const hit=opts.find(o=>o.toLowerCase()===txt.toLowerCase()) || opts.find(o=>o.toLowerCase().startsWith(txt.toLowerCase()) && txt.length>=2);
+    if(!hit){ jiErr('Choisissez une des réponses ci-dessous.'); return; } val=hit; }
+  if(t==='multi' && !Array.isArray(val)){ jiErr('Choisissez une ou plusieurs réponses ci-dessous, puis « Continuer ».'); return; }
+  JI.cur=null;
+  if(id==='_vin'){ if(txt===q.alt){ JI.vinDone=true; d.vin=''; d.vehicle={}; return jiAsk(); }
+    const vin=txt.toUpperCase().replace(/[^A-Z0-9]/g,''); if(vin.length!==17 || /[IOQ]/.test(vin)){ JI.cur=id; jiErr('Le NIV doit avoir 17 caractères (lettres I, O, Q exclues). Vérifiez-le ou choisissez « Je n\'ai pas mon NIV ».'); return; }
+    d.vin=vin; d.vinOk=vinCheck(vin); jBusy=true; renderJulia(true); let veh=null;
+    try{ const r=await fetch(BASE+'/api/vin?vin='+encodeURIComponent(vin)); const j=await r.json(); if(r.ok && j.found && j.vehicle) veh=j.vehicle; }catch(e){}
+    jBusy=false; const loc=localDecode(vin); d.vehicle = veh || { year:loc.year||'', make:loc.make||'', model:'', trim:'' }; JI.vinDone=true;
+    if(d.vehicle.make && d.vehicle.model){ jiSay(`Identifié avec votre NIV : ${vTitle(d.vehicle)}${d.vehicle.trim?' '+d.vehicle.trim:''}.`); JI.vehAsk=true; }
+    else jiSay('Je n\'ai pas pu identifier tout le véhicule avec ce NIV. Complétons ensemble.');
+    return jiAsk(); }
+  if(id==='_vehok'){ JI.vehAsk=false; if(/^Non/.test(val)){ d.vehicle={ year:'', make:'', model:'', trim:'' }; JI.trimDone=false; JI.optDone=false; } return jiAsk(); }
+  if(id==='_year'){ const y=Number(txt.replace(/\D/g,'')); const max=new Date().getFullYear()+1; if(!(y>=1981&&y<=max)){ JI.cur=id; jiErr(`Entrez une année entre 1981 et ${max}.`); return; } d.vehicle.year=y; return jiAsk(); }
+  if(id==='_make'||id==='_model'){ if(!txt){ JI.cur=id; jiErr('Ce renseignement est requis.'); return; } d.vehicle[id==='_make'?'make':'model']=txt.slice(0,60); return jiAsk(); }
+  if(id==='_trim'){ const v=d.vehicle; v.trimUnknown=val===JI_NSP; v.trimOther=val===JI_OTHER; a.options=[]; a.equipement=[];
+    if(val===JI_OTHER){ JI.trimTxt=true; return jiAsk(); } v.trim = val===JI_NSP ? '' : val; JI.trimDone=true; return jiAsk(); }
+  if(id==='_trimtxt'){ if(txt===JI_NSP){ d.vehicle.trim=''; d.vehicle.trimUnknown=true; } else { if(!txt){ JI.cur=id; jiErr('Ce renseignement est requis.'); return; } d.vehicle.trim=txt.slice(0,40); } JI.trimTxt=false; JI.trimDone=true; return jiAsk(); }
+  if(id==='_opts'){ const o=cbbFor(d.vehicle); const labels=val.filter(x=>x!==JI_NONE_OPT); a.equipement=labels; a.options=o?o.aConfirmer.filter(x=>labels.includes(x.label)).map(x=>x.code):[]; JI.optDone=true; return jiAsk(); }
+  // Questions du formulaire
+  if(t==='single'){ a[id]=val; }
+  else if(t==='multi'){ a[id]=val.slice(); }
+  else if(val===JI_SKIP && q.req===false){ a[id]=''; }
+  else if(t==='number'){ const n=txt.replace(/\D/g,''); if(!n && q.req!==false){ JI.cur=id; jiErr('Entrez un nombre, par exemple 84 500.'); return; } a[id]=n ? Number(n).toLocaleString('fr-CA').replace(/[  ]/g,' ') : ''; }
+  else if(t==='tel'){ const p=phoneE164(txt); if(!p){ JI.cur=id; jiErr('Entrez un numéro de cellulaire à 10 chiffres.'); return; } a[id]=fmtCell(p); }
+  else if(t==='email'){ const em=txt.toLowerCase(); if(!EMAIL_RX.test(em)){ JI.cur=id; jiErr('Entrez une adresse courriel valide (ex. vous@exemple.com).'); return; } a[id]=em.slice(0,120); }
+  else { if(id==='postal'){ const pc=txt.toUpperCase().replace(/\s+/g,''); if(!/^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(pc)){ JI.cur=id; jiErr('Entrez un code postal valide (ex. H2X 1Y4).'); return; } a[id]=pc.slice(0,3)+' '+pc.slice(3); }
+    else { if(!txt && q.req!==false){ JI.cur=id; jiErr('Ce renseignement est requis.'); return; } a[id]=txt.slice(0,200); if(id==='nom') a.prenom=txt.split(/\s+/)[0]; } }
+  JI.asked[id]=true;
+  if(id==='roulable' && val==='Non'){ JI=null; jiSay('Nous ne pouvons pas faire d\'offre sur un véhicule qui ne roule pas'); jiSay('Shopicar achète seulement des véhicules en état de rouler. Si votre auto roule à nouveau (après une réparation, par exemple), revenez nous voir : votre offre initiale prend 3 minutes.'); renderJulia(); return; }
+  if(id==='km'){ S.draft=d; prefetchMarket(); }
+  jiAsk(); }
+function jiFinish(){ if(!JI) return; const d=JI.d, v=d.vehicle, a=d.answers; JI=null;
+  { const o=cbbFor(v); a.equipementNiv=o?o.detectees.map(x=>x.label):[]; if(!o){ a.options=[]; a.equipement=[]; } }
+  if(v.transmission && !a.transmission) a.transmission = /manu/i.test(v.transmission)?'Manuelle':'Automatique';
+  S.draft=d; $('#modal').innerHTML='';
+  if(phoneOk(a.cell)) runValuation(); else openOtp(); }
 
 /* ============ GARAGE ============ */
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && ['garage','home'].includes(S.screen)) syncGarage(false); }); // retour sur l'onglet : garage à jour
