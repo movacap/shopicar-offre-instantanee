@@ -30,7 +30,7 @@ const T = {
 const page = (err, lang) => { const t = T[lang]; const base = `/${lang}/garage`; return `<!doctype html><html lang="${lang === 'en-ca' ? 'en-CA' : 'fr-CA'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Shopicar</title>
 <style>*{box-sizing:border-box}body{margin:0;font-family:Inter,-apple-system,system-ui,sans-serif;background:#000;color:#fff;min-height:100vh;display:grid;place-items:center;padding:24px}
 form{width:100%;max-width:360px;display:flex;flex-direction:column;gap:14px}h1{font-size:28px;margin:0 0 4px;letter-spacing:-.03em}p{margin:0;color:#a3a3a3}
-input{font-size:17px;padding:15px;border-radius:12px;border:1px solid #333;background:#111;color:#fff;width:100%}button{font-size:16px;font-weight:600;padding:15px;border:0;border-radius:12px;background:#006feb;color:#fff}
+input{font-size:17px;padding:15px;border-radius:12px;border:1px solid #333;background:#111;color:#fff;width:100%}button{font-size:16px;font-weight:600;padding:15px;border:0;border-radius:12px;background:#00B0FF;color:#fff}
 .e{color:#ff6b6b;font-size:14px}</style></head><body><form method="POST" action="${base}/__acces"><img src="${base}/logo-blanc.png" alt="Shopicar" style="height:30px;align-self:flex-start;margin-bottom:12px">
 <h1>${t.h}</h1><p>${t.p}</p>${err ? `<div class="e">${t.e}</div>` : ''}
 <input type="password" name="p" autocomplete="current-password" autofocus placeholder="${t.ph}"><input type="hidden" name="r" value=""><button>${t.b}</button></form>
