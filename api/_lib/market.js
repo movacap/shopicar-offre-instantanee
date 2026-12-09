@@ -1,3 +1,4 @@
+import { readCookie, AK_COOKIE } from './cookies.js';
 // Annonces comparables au Québec pour un véhicule (fiches actives seulement), mises en cache 3 jours (Vercel Blob privé).
 // Clé de cache : « squish VIN » (positions 1-8 + 10 : même modèle, version, moteur, année) + tranche de 50 000 km.
 // Deux autos identiques reçoivent donc les mêmes comparables; le prix est ensuite calculé par api/_lib/pricing.js (sur le serveur seulement).
@@ -208,6 +209,8 @@ export async function getMarket({ vin, vehicle = {}, km }) {
   return { ...payload, cached: false };
 }
 
-/* Super Admin : clé envoyée dans l'en-tête x-admin-key, comparée par son hash SHA-256. */
+/* Super Admin : clé dans le témoin HttpOnly sc_ak (posé par api/verify, action « admin ») ou, pour les outils, dans l'en-tête x-admin-key.
+   Comparée par son hash SHA-256. */
 export const ADMIN_HASH = '764cbe90fec6987e00d7f9e28429e9530cdfa4af07e9269e3eddca939837598e';
-export const isAdmin = (req) => { const k = String(req.headers['x-admin-key'] || ''); return !!k && createHash('sha256').update(k).digest('hex') === ADMIN_HASH; };
+export const adminKeyOk = (k) => !!k && createHash('sha256').update(String(k)).digest('hex') === ADMIN_HASH;
+export const isAdmin = (req) => adminKeyOk(req.headers['x-admin-key']) || adminKeyOk(readCookie(req, AK_COOKIE));

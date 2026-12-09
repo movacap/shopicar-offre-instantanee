@@ -1,1 +1,81 @@
-{"functions": {"api/ai.js": {"maxDuration": 90}, "api/market.js": {"maxDuration": 300}, "api/vin.js": {"maxDuration": 60}, "api/lead.js": {"maxDuration": 300}, "api/estimate.js": {"maxDuration": 300}, "api/dossier.js": {"maxDuration": 60}, "api/verify.js": {"maxDuration": 30}, "api/settings.js": {"maxDuration": 30}, "api/cbb.js": {"maxDuration": 30}}, "headers": [{"source": "/", "headers": [{"key": "Cache-Control", "value": "no-cache, must-revalidate"}]}, {"source": "/index.html", "headers": [{"key": "Cache-Control", "value": "no-cache, must-revalidate"}]}]}
+{
+  "functions": {
+    "api/ai.js": {
+      "maxDuration": 90
+    },
+    "api/market.js": {
+      "maxDuration": 300
+    },
+    "api/vin.js": {
+      "maxDuration": 60
+    },
+    "api/lead.js": {
+      "maxDuration": 300
+    },
+    "api/estimate.js": {
+      "maxDuration": 300
+    },
+    "api/dossier.js": {
+      "maxDuration": 60
+    },
+    "api/verify.js": {
+      "maxDuration": 30
+    },
+    "api/settings.js": {
+      "maxDuration": 30
+    },
+    "api/cbb.js": {
+      "maxDuration": 30
+    }
+  },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    },
+    {
+      "source": "/(garage/)?(favicon.png|logo-blanc.png)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/garage/api/:path*",
+      "destination": "/api/:path*"
+    },
+    {
+      "source": "/garage",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/garage/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/garage/:path*",
+      "destination": "/:path*"
+    }
+  ]
+}

@@ -4,6 +4,15 @@ App mobile pour les particuliers : scan ou saisie du NIV, questionnaire court, o
 
 Projet indépendant : aucun lien avec HomPilot ni avec l'infrastructure de Julia.
 
+## Adresse publique : www.shopicar.com/garage (déc. 2026)
+L'app est servie sous **https://www.shopicar.com/garage** par une réécriture Vercel du site principal (projet `shopicar-website`, équipe Movacap) :
+`/garage/:path*` → ce projet (`/garage/:path*`). Les deux dépôts restent indépendants; aucune iframe.
+- Toutes les adresses de l'app passent par `BASE = '/garage'` (index.html). `vercel.json` sert `/garage/*` (pages, `/garage/api/*` → `/api/*`).
+- Réponses privées : `Cache-Control: private, no-store` et `X-Robots-Tag: noindex, nofollow` partout (sauf logo et favicon).
+- Témoins HttpOnly, chemin `/garage` : `sc_acces` (mot de passe), `sc_vt` (cellulaire confirmé, 180 jours, posé par `api/verify`), `sc_ak` (clé Super Admin). Le jeton du cellulaire et la clé Super Admin ne sont plus dans le stockage de la page (le site principal charge des scripts tiers sur la même origine).
+- Anciennes adresses : avec `GARAGE_REDIRECT=1` dans Vercel, les pages de `ai.shopicar.com` renvoient (308) vers `https://www.shopicar.com/garage` + même chemin et paramètres (`?o=`, `?qr=`, utm). Retirer la variable = retour arrière.
+- Liens texto 360inspek (`vehicle-offer`, `LEAD_APP`) et QR (`qr_links.target_url`) : `https://www.shopicar.com/garage/?o=<jeton>`.
+
 ## Structure
 - `index.html` : toute l'app (HTML/CSS/JS, aucune compilation)
 - `api/ai.js` : fonction serverless qui appelle l'API Anthropic (décodage NIV, lecture de photo, chat « Julia » de l'app)

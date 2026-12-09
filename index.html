@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shopicar · Vendre mon auto</title>
-<link rel="icon" type="image/png" href="/favicon.png">
-<link rel="apple-touch-icon" href="/favicon.png">
+<link rel="icon" type="image/png" href="/garage/favicon.png">
+<link rel="apple-touch-icon" href="/garage/favicon.png">
 <meta name="theme-color" content="#000000">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -470,8 +470,10 @@ const SHOW_BREAKDOWN = true; // afficher wholesale − frais au client
 /* Offres validées qui font monter le prix en direct : elles viennent de 360inspek (réseau Shopicar, agent.shopicar.com),
    où l'équipe envoie les offres d'achat depuis la fiche du véhicule (api/lead.js → fonction « shopicar-lead »).
    Démo : ouvrir l'app avec ?demo=1 (?demo=0 pour revenir) simule des offres (+300, +400, +300, +500 $) sans rien envoyer à 360inspek. */
-/* Phase privée : démo ACTIVE PAR DÉFAUT sur ai.shopicar.com (?demo=0 la coupe sur l'appareil). À RETIRER (DEMO_DEFAULT_HOSTS = []) avant d'ouvrir au public. */
-const DEMO_DEFAULT_HOSTS = ['ai.shopicar.com'];
+/* Phase privée : démo ACTIVE PAR DÉFAUT sur www.shopicar.com/garage (et ai.shopicar.com) (?demo=0 la coupe sur l'appareil). À RETIRER (DEMO_DEFAULT_HOSTS = []) avant d'ouvrir au public. */
+/* L'app est servie sous www.shopicar.com/garage (proxy Vercel du site principal) : toutes les adresses passent par BASE. */
+const BASE = '/garage';
+const DEMO_DEFAULT_HOSTS = ['ai.shopicar.com', 'www.shopicar.com', 'shopicar.com', 'staging.shopicar.com'];
 // Provenance du visiteur (QR dynamique agent.shopicar.com/q/<code> → ?qr=<code>&utm_…) : premier contact gardé 30 jours sur l'appareil,
 // envoyé avec le dossier (lead.source) pour que la fiche 360inspek affiche le QR d'origine.
 const LEAD_SOURCE = (()=>{ const K='sc_source', TTL=30*864e5;
@@ -490,12 +492,15 @@ const LEAD_POLL_MS = 8000;
    (comparables, marge, wholesale, frais), qui n'est jamais envoyé au téléphone d'un client. */
 const ADMIN_HASH = '764cbe90fec6987e00d7f9e28429e9530cdfa4af07e9269e3eddca939837598e';
 let IS_ADMIN = false;
-const adminKey = () => { try{ return IS_ADMIN ? (localStorage.getItem('sc_admin_key')||'') : ''; }catch(e){ return ''; } };
+const adminKey = () => ''; // la clé reste dans un témoin HttpOnly (sc_ak, chemin /garage), jamais dans le stockage de la page
+const adminCookie = (body) => fetch(BASE+'/api/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(r=>r.ok).catch(()=>false);
 async function initAdmin(){ try{
   const q=new URLSearchParams(location.search).get('admin');
-  if(q==='0'){ localStorage.removeItem('sc_admin'); localStorage.removeItem('sc_admin_key'); }
+  const old=localStorage.getItem('sc_admin_key'); // ancienne clé gardée en clair : passée au témoin puis effacée
+  if(old && q===null){ if(await adminCookie({action:'admin', key:old})) localStorage.removeItem('sc_admin_key'); }
+  if(q==='0'){ localStorage.removeItem('sc_admin'); localStorage.removeItem('sc_admin_key'); await adminCookie({action:'admin-off'}); }
   else if(q){ const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(q)))].map(b=>b.toString(16).padStart(2,'0')).join('');
-    if(h===ADMIN_HASH){ localStorage.setItem('sc_admin',h); localStorage.setItem('sc_admin_key',q); } }
+    if(h===ADMIN_HASH && await adminCookie({action:'admin', key:q})){ localStorage.setItem('sc_admin',h); localStorage.removeItem('sc_admin_key'); } }
   if(q!==null){ const u=new URL(location.href); u.searchParams.delete('admin'); history.replaceState(null,'',u.pathname+u.search); }
   IS_ADMIN = localStorage.getItem('sc_admin')===ADMIN_HASH;
 }catch(e){ IS_ADMIN=false; } if(IS_ADMIN) rerender(); }
@@ -520,7 +525,7 @@ function apiSample(){
   const f = async (input, opts={}) => {
     const images = opts.images ? await Promise.all(opts.images.map(blobToB64)) : [];
     let res;
-    try{ res = await fetch('/api/ai',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({input, images, modelTier:opts.modelTier||'default', web:!!opts.web})}); }
+    try{ res = await fetch(BASE+'/api/ai',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({input, images, modelTier:opts.modelTier||'default', web:!!opts.web})}); }
     catch(e){ const er=new Error('réseau'); er.code='unavailable'; throw er; }
     const j = await res.json().catch(()=>({ error:'HTTP '+res.status+' (réponse non JSON, délai dépassé ?)' }));
     if(!res.ok){ const er=new Error(j.error||'erreur'); er.code = res.status===429?'rate_limited':res.status===404?'not_granted':/ANTHROPIC_API_KEY/.test(j.error||'')?'no_key':'unavailable'; throw er; }
@@ -565,7 +570,7 @@ const Store = {
 const Cloud = {
   q:{}, t:{},
   key(c){ if(!c.dbKey) c.dbKey=Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join(''); return c.dbKey; },
-  async call(body){ const r=await fetch('/api/dossier',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  async call(body){ const r=await fetch(BASE+'/api/dossier',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
     const j=await r.json().catch(()=>({error:'HTTP '+r.status})); if(!r.ok) throw new Error(j.error||('HTTP '+r.status)); return j; },
   busy:{},
   run(c, fn){ this.busy[c.id]=(this.busy[c.id]||0)+1; this.q[c.id]=(this.q[c.id]||Promise.resolve()).then(fn).catch(e=>console.warn('[dossier]', e.message)).finally(()=>{ this.busy[c.id]--; }); return this.q[c.id]; },
@@ -592,7 +597,7 @@ const phoneOk = cell => { const p=PV.get(); return !!(p && p.token && p.phone===
 const OTP_ERR = { code_invalide:'Code incorrect.', code_expire:'Ce code est expiré. Demandez un nouveau code.', trop_essais:'Trop d\'essais. Demandez un nouveau code.',
   trop_de_codes:'Trop de codes demandés. Réessayez dans 15 minutes.', sms:'Impossible d\'envoyer le texto. Vérifiez votre numéro.', numero_invalide:'Ce numéro de cellulaire n\'est pas valide.' };
 let OTP = {};
-async function verifyApi(body){ const r=await fetch('/api/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}); const j=await r.json().catch(()=>({})); return {ok:r.ok, j}; }
+async function verifyApi(body){ const r=await fetch(BASE+'/api/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}); const j=await r.json().catch(()=>({})); return {ok:r.ok, j}; }
 function openOtp(){ OTP={ mode:'offer', phone:phoneE164(S.draft.answers.cell), busy:false, sending:true, err:'', info:'', code:'' }; renderOtp(); otpSend(false); }
 function openLogin(){ OTP={ mode:'login', phone:null, busy:false, sending:false, err:'', info:'', code:'' }; renderOtp(); }
 function renderOtp(){ const busy=OTP.busy||OTP.sending;
@@ -668,6 +673,7 @@ function profileCardHTML(){ const pv=PV.get(); const pf=PROFILE.get()||{}; const
 let syncing=false;
 async function syncGarage(show){ const pv=PV.get(); if(!pv||!pv.token||syncing) return; syncing=true;
   try{ const j=await Cloud.call({action:'garage', phone:pv.phone, verify_token:pv.token});
+    if(pv.token!=='cookie') PV.set(Object.assign({}, pv, {token:'cookie'})); // ancien jeton en clair : maintenant dans le témoin HttpOnly
     PROFILE.set(j.profile||null);
     let added=0;
     for(const r of (j.cars||[])){ if(!r.state||!r.state.estimate) continue;
@@ -690,6 +696,7 @@ async function syncGarage(show){ const pv=PV.get(); if(!pv||!pv.token||syncing) 
   }catch(e){ if(/non_connecte/.test(e.message)){ try{ localStorage.removeItem('sc_phone_ok'); }catch(_){} if(S.screen==='garage') rerender(); } }
   syncing=false; }
 async function logout(){ // vide tout le garage de cet appareil (autos, photos, brouillon); les dossiers restent dans le compte
+  verifyApi({action:'logout'}).catch(()=>{}); // efface le témoin HttpOnly du cellulaire confirmé
   try{ localStorage.removeItem('sc_phone_ok'); localStorage.removeItem('sc_cars'); localStorage.removeItem('sc_profile'); }catch(e){}
   Object.values(Cloud.t).forEach(clearTimeout); Cloud.t={};
   Store.mem=[]; S.cars=[]; S.current=null; S.draft=null; S.drop=null; S.showArch=false;
@@ -824,7 +831,7 @@ function render(){ try{ confPersist(); }catch(e){}
   else if(s==='profile') app.innerHTML=vProfile();
   renderTabs(); setTabsH(); bindInputs();
 }
-function topbar(title, back, right){ return `<div class="top">${back?`<button class="back" data-act="${back}" aria-label="Retour">‹</button>`:`<button class="logo-btn" data-act="tab-sell" aria-label="Accueil Shopicar · Vendre"><img class="logo" src="/logo-blanc.png" alt="Shopicar"></button>`}${title?`<div style="font-weight:700">${esc(title)}</div>`:''}${right||'<span class="pill-top">Québec</span>'}</div>`; }
+function topbar(title, back, right){ return `<div class="top">${back?`<button class="back" data-act="${back}" aria-label="Retour">‹</button>`:`<button class="logo-btn" data-act="tab-sell" aria-label="Accueil Shopicar · Vendre"><img class="logo" src="/garage/logo-blanc.png" alt="Shopicar"></button>`}${title?`<div style="font-weight:700">${esc(title)}</div>`:''}${right||'<span class="pill-top">Québec</span>'}</div>`; }
 const PROFILE_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>';
 const profileBtn = () => { const pv=PV.get(); const on=!!(pv&&pv.token); return `<button class="pf-btn${on?' on':''}" data-act="profile-open" aria-label="Mon profil">${PROFILE_ICON}</button>`; };
 
@@ -1394,7 +1401,7 @@ const PK_DROP = 'Garage partenaire près de chez moi'; // valeur enregistrée (a
 const dropPostal = c => ((c.pickup||{}).postal || c.answers.postal || '').toUpperCase();
 function dropState(c){ const postal=dropPostal(c);
   if(!S.drop || S.drop.postal!==postal){ S.drop={postal, loading:true, agents:[], source:''};
-    fetch('/api/dropoff?postal='+encodeURIComponent(postal)+(DEMO_OFFERS?'&demo=1':'')).then(r=>r.json()).catch(()=>({agents:[]})).then(j=>{
+    fetch(BASE+'/api/dropoff?postal='+encodeURIComponent(postal)+(DEMO_OFFERS?'&demo=1':'')).then(r=>r.json()).catch(()=>({agents:[]})).then(j=>{
       if(!S.drop || S.drop.postal!==postal) return;
       Object.assign(S.drop,{loading:false, agents:j.agents||[], source:j.source||'', error:j.error||''});
       const pk=c.pickup=c.pickup||{}; if(!pk.agent || !S.drop.agents.some(a=>a.id===pk.agent.id)) pk.agent=S.drop.agents[0]||null;
@@ -1510,7 +1517,7 @@ function vProfile(){ const pv=PV.get(); const on=!!(pv&&pv.token);
 /* ============ SUPER ADMIN : RÉGLAGES DU PARCOURS RAPIDE (api/settings.js → api/_lib/settings.js) ============ */
 const SET = { data:null, defaults:null, busy:false, msg:'', err:'' };
 const CA={busy:false, items:[], err:'', show:'pending'};
-async function adminDossier(body){ const r=await fetch('/api/dossier',{method:'POST', headers:{'content-type':'application/json','x-admin-key':adminKey()}, body:JSON.stringify(body)});
+async function adminDossier(body){ const r=await fetch(BASE+'/api/dossier',{method:'POST', headers:{'content-type':'application/json','x-admin-key':adminKey()}, body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({error:'HTTP '+r.status})); if(!r.ok) throw new Error(j.error||'erreur'); return j; }
 async function loadCancelsUI(){ CA.busy=true; CA.err=''; rerender(); try{ CA.items=(await adminDossier({action:'admin-cancels'})).items||[]; }catch(e){ CA.err=e.message; } CA.busy=false; if(S.screen==='admin-cancels') rerender(); }
 function decideCancel(id, v){ const it=CA.items.find(x=>x.id===id); if(!it) return; const ok=v==='confirm'; const r=it.request||{};
@@ -1545,7 +1552,7 @@ function vAdminCancels(){ const st={pending:'En attente',confirmed:'Annulation c
       ${r.status==='pending'?`<div class="row"><button class="btn pri" data-act="ca-decide" data-id="${esc(x.id)}" data-v="confirm">Confirmer l'annulation</button><button class="btn sec" data-act="ca-decide" data-id="${esc(x.id)}" data-v="reject">Refuser (garder la transaction)</button></div>`:''}</div>`; }).join('')}
     <button class="btn ghost" data-act="admin-cancels">Actualiser</button>
   </div>`; }
-async function setApi(method, body){ const r=await fetch('/api/settings',{method, headers:{'content-type':'application/json','x-admin-key':adminKey()}, body: body?JSON.stringify(body):undefined});
+async function setApi(method, body){ const r=await fetch(BASE+'/api/settings',{method, headers:{'content-type':'application/json','x-admin-key':adminKey()}, body: body?JSON.stringify(body):undefined});
   const j=await r.json().catch(()=>({error:'HTTP '+r.status})); if(!r.ok) throw new Error(j.error||'erreur'); return j; }
 async function loadSettingsUI(){ SET.busy=true; SET.err=''; SET.msg=''; rerender();
   try{ const j=await setApi('GET'); SET.data=j.settings; SET.defaults=j.defaults; }catch(e){ SET.err=e.message; }
@@ -1882,7 +1889,7 @@ async function decodeVin(){ const d=S.draft; const v=d.vin; if(v.length!==17) re
   const loc=localDecode(v); const cs=vinCheck(v); S.busy='decode'; S.error=null; rerender();
   let veh=null;
   // 1) Base officielle NHTSA : la vraie marque, le vrai modèle, la vraie version. Aucune devinette.
-  try{ const r=await fetch('/api/vin?vin='+encodeURIComponent(v)); const j=await r.json(); if(r.ok && j.found && j.vehicle) veh=j.vehicle; }catch(err){ console.warn('[vin]',err); }
+  try{ const r=await fetch(BASE+'/api/vin?vin='+encodeURIComponent(v)); const j=await r.json(); if(r.ok && j.found && j.vehicle) veh=j.vehicle; }catch(err){ console.warn('[vin]',err); }
   // 2) Repli AI seulement si la NHTSA ne connaît pas le NIV; la marque du WMI a priorité sur l'AI.
   if(!veh) try{
     const t=await ask(`Décode ce NIV (VIN) nord-américain : ${v}
@@ -1918,7 +1925,7 @@ function loadTick(){ const p=loadPct(); let st=0; LOAD_AT.forEach((x,i)=>{ if(p>
 let prefetchKey='';
 function prefetchMarket(){ const d=S.draft; if(!d||!d.vin||!d.vehicle||!d.vehicle.make) return; const km=Number(String((d.answers||{}).km||'').replace(/\D/g,'')); if(!km) return;
   const k=d.vin+'|'+Math.floor(km/50000)+'|'+[d.vehicle.year,d.vehicle.make,d.vehicle.model,d.vehicle.trim].join(' '); if(k===prefetchKey) return; prefetchKey=k;
-  fetch('/api/estimate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prefetch:true, vin:d.vin, vehicle:d.vehicle, answers:{km}})}).catch(()=>{}); }
+  fetch(BASE+'/api/estimate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prefetch:true, vin:d.vin, vehicle:d.vehicle, answers:{km}})}).catch(()=>{}); }
 async function photoFlags(d, v){ // Les photos ne changent jamais le prix : elles servent seulement à signaler un écart à l'acheteur.
   if(!d.photoBlobs.length) return [];
   try{ const s=await getSample(); const lim=s&&s.limits?await s.limits():null; if(!s||!lim||!lim.images) return [];
@@ -1931,7 +1938,7 @@ async function runValuation(){ const d=S.draft, v=d.vehicle, a=d.answers; S.load
   try{
     const headers={'content-type':'application/json'}; const ak=adminKey(); if(ak) headers['x-admin-key']=ak;
     const [e, flags] = await Promise.all([
-      fetch('/api/estimate',{method:'POST',headers,body:JSON.stringify({vin:d.vin, vehicle:v, answers:a})})
+      fetch(BASE+'/api/estimate',{method:'POST',headers,body:JSON.stringify({vin:d.vin, vehicle:v, answers:a})})
         .then(async r=>{ const j=await r.json().catch(()=>({error:'HTTP '+r.status})); if(!r.ok){ const er=new Error(j.error||'erreur'); er.code=r.status===429?'rate_limited':/ANTHROPIC_API_KEY/.test(j.error||'')?'no_key':'unavailable'; throw er; } return j; }),
       photoFlags(d, v),
     ]);
@@ -1967,7 +1974,7 @@ const validOffers = c => ((c.search&&c.search.offers)||[]).filter(o=>o.status===
 function bestOffer(c){ return validOffers(c).reduce((m,o)=>!m||o.amount>m.amount?o:m, null); }
 function bestSteps(c){ let m=-Infinity; return validOffers(c).slice().sort((a,b)=>a.at-b.at).filter(o=>o.amount>m && (m=o.amount, true)); } // chaque nouvelle meilleure offre
 async function leadApi(body){ if(body && body.action==='create' && body.lead && LEAD_SOURCE && !body.lead.source) body={...body, lead:{...body.lead, source:LEAD_SOURCE}};
-  const r=await fetch('/api/lead',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  const r=await fetch(BASE+'/api/lead',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({error:'HTTP '+r.status})); if(!r.ok){ const e=new Error(j.error||'erreur'); e.status=r.status; throw e; } return j; }
 let starting=false;
 /* Fiche 360inspek en « Brouillon » dès l'offre initiale (démo comprise) : VIN, client, réponses et montant, sans photos.
@@ -2091,7 +2098,7 @@ function animateRise(c, prevAmt){ const b=bestOffer(c); if(!b) return; const car
   } else { $('#liveLadder').innerHTML=ladderHTML(c); }
 }
 function notifyRise(c){ try{ if(c.search.notify && 'Notification' in window && Notification.permission==='granted'){
-  const n=new Notification('Shopicar', { body:'Bonne nouvelle! Votre prix Shopicar vient d\'augmenter. Découvrez votre nouvelle offre!', icon:'/favicon.png', tag:'sc-'+c.id });
+  const n=new Notification('Shopicar', { body:'Bonne nouvelle! Votre prix Shopicar vient d\'augmenter. Découvrez votre nouvelle offre!', icon:BASE+'/favicon.png', tag:'sc-'+c.id });
   n.onclick=()=>{ window.focus(); S.current=c; go(screenFor(c)); n.close(); }; } }catch(e){} }
 async function askNotify(c){ if(!('Notification' in window)){ toast('Votre navigateur ne permet pas les notifications.'); return; }
   const p = Notification.permission==='granted' ? 'granted' : await Notification.requestPermission();
