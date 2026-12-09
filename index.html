@@ -567,7 +567,7 @@ const sectionUrl = sec => BASE + '/' + SECTIONS[sec][LANG];
 function sectionFromPath(){ const rest=location.pathname.replace(/^\/(en-ca|fr-ca)\/garage/,'').replace(/\/+$/,'');
   for(const [sec,slugs] of Object.entries(SECTIONS)) if(Object.values(slugs).some(x=>rest==='/'+x)) return sec; return null; }
 // Garde l'adresse en phase avec l'écran : Mon garage → …/mon-garage, ailleurs → …/garage/ (paramètres conservés)
-function syncUrl(){ try{ if(PARTNER && ['wiz','vin','confirm','loading','home'].includes(S.screen)){ const want=partnerPath(); if(location.pathname!==want) history.replaceState(history.state,'',want+location.search+location.hash); return; } const sec = SECTIONS[S.screen] ? S.screen : null; const want = sec ? sectionUrl(sec) : (sectionFromPath() ? BASE+'/' : null);
+function syncUrl(){ try{ if(PARTNER && ['wiz','vin','confirm','quiz','loading','home'].includes(S.screen)){ const want=partnerPath(); if(location.pathname!==want) history.replaceState(history.state,'',want+location.search+location.hash); return; } const sec = SECTIONS[S.screen] ? S.screen : null; const want = sec ? sectionUrl(sec) : (sectionFromPath() ? BASE+'/' : null);
   const cur = location.pathname.replace(/\/+$/,''); if(want && cur!==want.replace(/\/+$/,'')) history.replaceState(history.state,'',want+location.search+location.hash); }catch(e){} }
 const langBtn = () => `<a class="lang-sw" href="/${EN()?'fr-ca':'en-ca'}/garage/" data-act="lang" data-lang="${EN()?'fr-ca':'en-ca'}" hreflang="${EN()?'fr-CA':'en-CA'}" lang="${EN()?'fr':'en'}" data-noi18n aria-label="${EN()?'Version française':'English version'}">${EN()?'FR':'EN'}</a>`;
 const DEMO_DEFAULT_HOSTS = ['ai.shopicar.com', 'www.shopicar.com', 'shopicar.com', 'staging.shopicar.com'];
@@ -736,7 +736,7 @@ async function otpCheck(){ if(OTP.busy||OTP.code.length!==6) return; OTP.busy=tr
   try{ const {ok,j}=await verifyApi({action:'check', phone:OTP.phone, code:OTP.code}); OTP.busy=false;
     if(ok&&j.token){ PV.set({phone:OTP.phone, token:j.token, at:Date.now()}); $('#modal').innerHTML='';
       if(OTP.mode==='login'){ toast('Connecté. Votre garage est à jour.'); go('garage'); syncGarage(true); }
-      else if(OTP.mode==='wiz'){ S.wi=0; go('vin'); syncGarage(false); }
+      else if(OTP.mode==='wiz'){ S.wiz=false; go('vin'); syncGarage(false); }
       else { const a=S.draft.answers; runValuation(); syncGarage(false).then(()=>{ const pf=PROFILE.get()||{}; const up={};
           if(!pf.full_name&&a.nom) up.full_name=a.nom.trim(); if(!pf.postal&&a.postal) up.postal=String(a.postal).trim().toUpperCase();
           if(Object.keys(up).length) profileApi(up).catch(()=>{}); }); }
@@ -922,7 +922,7 @@ function confPersist(){ S.cars.forEach(c=>{ if(hasConf(c)&&!c.confNo){ confNo(c)
 function rerender(){ const y=scrollY; render(); scrollTo(0,y); }
 
 /* ============ RENDU ============ */
-function render(){ try{ confPersist(); }catch(e){} try{ document.body.classList.toggle('partner', !!PARTNER); document.body.classList.toggle('partner-flow', !!PARTNER && ['wiz','vin','confirm','loading'].includes(S.screen)); }catch(e){} try{ renderSiteHeader(); }catch(e){} setTimeout(syncUrl,0);
+function render(){ try{ confPersist(); }catch(e){} try{ document.body.classList.toggle('partner', !!PARTNER); document.body.classList.toggle('partner-flow', !!PARTNER && ['wiz'].includes(S.screen)); }catch(e){} try{ renderSiteHeader(); }catch(e){} setTimeout(syncUrl,0);
   const app=$('#app'); const s=S.screen;
   if(s==='home') app.innerHTML=vHome();
   else if(s==='vin') app.innerHTML=vVin();
@@ -2408,13 +2408,13 @@ function wizBar(n){ const N=wizTotal(); const pct=Math.round(100*n/N); return `<
 function wizQ(){ return S.wi<0 ? WIZ_CELL : wizQs()[S.wi]; }
 function wizOk(){ const q=wizQ(); return !!q && answered(q, S.draft.answers); }
 function vWiz(){ const q=wizQ(); if(!q) return ''; const n = S.wi<0 ? 1 : 4+S.wi;
-  return `${topbar('', S.wi<0?null:'wiz-back')}<div class="wrap wiz">${wizBar(n)}
+  return `${topbar('', S.wi<0?null:'wiz-back')}<div class="wrap wiz">${S.wi<0?'':wizBar(n)}
     <h1 class="wiz-h">${esc(q.label)}</h1>${q.hint?`<p class="wiz-sub">${esc(q.hint)}</p>`:''}
     <div class="card">${qHTML(Object.assign({}, q, {hint:''}), S.draft.answers)}</div>${S.error?`<div class="err">${esc(S.error)}</div>`:''}
     <button class="btn pri big" id="quizNext" data-act="wiz-next" ${wizOk()?'':'disabled'}>Continuer</button></div>`; }
 function wizStart(){ S.draft=newDraft(); S.wiz=true; S.wi=-1; S.step=0; go('wiz'); }
 function wizNext(){ const q=wizQ(); if(!q || !answered(q,S.draft.answers)) return;
-  if(S.wi<0){ const cell=S.draft.answers.cell; if(phoneOk(cell)){ S.wi=0; go('vin'); } else { OTP={ mode:'wiz', phone:phoneE164(cell), busy:false, sending:true, err:'', info:'', code:'' }; renderOtp(); otpSend(false); } return; }
+  if(S.wi<0){ const cell=S.draft.answers.cell; if(phoneOk(cell)){ S.wiz=false; go('vin'); } else { OTP={ mode:'wiz', phone:phoneE164(cell), busy:false, sending:true, err:'', info:'', code:'' }; renderOtp(); otpSend(false); } return; }
   if(q.id==='km') prefetchMarket();
   if(q.id==='roulable' && S.draft.answers.roulable==='Non') return;
   if(S.wi < wizQs().length-1){ S.wi++; go('wiz'); return; }
