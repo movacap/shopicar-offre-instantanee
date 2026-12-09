@@ -552,13 +552,14 @@ function renderSiteHeader(){ const el=document.getElementById('site-hd'); if(!el
   <div class="shd-rt">${profileBtn()}<a href="/${other}/garage/" class="shd-lang" data-act="lang" data-lang="${other}" hreflang="${EN()?'fr-CA':'en-CA'}">${n.other}</a></div>
   </div>`; }
 document.addEventListener('click', e=>{ if(e.target.closest('.shd-garage')) e.preventDefault(); }, true); // « Mon garage » : ouvre l'onglet sans recharger
-/* Adresses directes des sections (conventions du site : chemin traduit) : /fr-ca/garage/mon-garage, /en-ca/garage/my-garage. */
-const SECTIONS = { garage: { 'fr-ca':'mon-garage', 'en-ca':'my-garage' } };
+/* Adresses directes des sections (conventions du site : chemin traduit) : /fr-ca/garage/mon-garage, /en-ca/garage/my-garage,
+   /fr-ca/garage/niv, /en-ca/garage/vin (écran du NIV, nouvelle évaluation). */
+const SECTIONS = { garage: { 'fr-ca':'mon-garage', 'en-ca':'my-garage' }, vin: { 'fr-ca':'niv', 'en-ca':'vin' } };
 const sectionUrl = sec => BASE + '/' + SECTIONS[sec][LANG];
 function sectionFromPath(){ const rest=location.pathname.replace(/^\/(en-ca|fr-ca)\/garage/,'').replace(/\/+$/,'');
   for(const [sec,slugs] of Object.entries(SECTIONS)) if(Object.values(slugs).some(x=>rest==='/'+x)) return sec; return null; }
 // Garde l'adresse en phase avec l'écran : Mon garage → …/mon-garage, ailleurs → …/garage/ (paramètres conservés)
-function syncUrl(){ try{ const want = S.screen==='garage' ? sectionUrl('garage') : (sectionFromPath() ? BASE+'/' : null);
+function syncUrl(){ try{ const sec = SECTIONS[S.screen] ? S.screen : null; const want = sec ? sectionUrl(sec) : (sectionFromPath() ? BASE+'/' : null);
   const cur = location.pathname.replace(/\/+$/,''); if(want && cur!==want.replace(/\/+$/,'')) history.replaceState(history.state,'',want+location.search+location.hash); }catch(e){} }
 const langBtn = () => `<a class="lang-sw" href="/${EN()?'fr-ca':'en-ca'}/garage/" data-act="lang" data-lang="${EN()?'fr-ca':'en-ca'}" hreflang="${EN()?'fr-CA':'en-CA'}" lang="${EN()?'fr':'en'}" data-noi18n aria-label="${EN()?'Version française':'English version'}">${EN()?'FR':'EN'}</a>`;
 const DEMO_DEFAULT_HOSTS = ['ai.shopicar.com', 'www.shopicar.com', 'shopicar.com', 'staging.shopicar.com'];
@@ -2390,7 +2391,7 @@ async function openFromLink(){ const tok=new URLSearchParams(location.search).ge
       S.cars.push(c); await Store.save(c);
     }catch(e){ toast('Ce lien n\'est plus valide.'); return; } }
   S.current=c; await pollLead(c); go(screenFor(c)); }
-applyLang(); if(sectionFromPath()==='garage') S.screen='garage'; render(); loadGarage(); initAdmin(); openFromLink();
+applyLang(); { const sec=sectionFromPath(); if(sec==='garage') S.screen='garage'; else if(sec==='vin'){ S.draft=newDraft(); S.step=0; S.screen='vin'; } } render(); loadGarage(); initAdmin(); openFromLink();
 </script>
 </body>
 </html>

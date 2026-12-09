@@ -74,11 +74,11 @@
       "destination": "/index.html"
     },
     {
-      "source": "/:lang(en-ca|fr-ca)/garage/:section(mon-garage|my-garage)",
+      "source": "/:lang(en-ca|fr-ca)/garage/:section(mon-garage|my-garage|niv|vin)",
       "destination": "/index.html"
     },
     {
-      "source": "/:lang(en-ca|fr-ca)/garage/:section(mon-garage|my-garage)/",
+      "source": "/:lang(en-ca|fr-ca)/garage/:section(mon-garage|my-garage|niv|vin)/",
       "destination": "/index.html"
     },
     {
