@@ -548,10 +548,18 @@ const SITE_NAV = {
 function renderSiteHeader(){ const el=document.getElementById('site-hd'); if(!el) return; const n=SITE_NAV[LANG]; const other=EN()?'fr-ca':'en-ca';
   el.innerHTML=`<div class="shd-in">
   <div class="shd-brand"><a href="${n.home[0]}" title="${n.home[1]}" class="shd-logo"><img src="${BASE}/shopicar-logo-black.png" alt="Shopicar Logo"></a>
-    <span class="shd-sep" aria-hidden="true"></span><a href="${BASE}/" class="shd-garage" data-act="tab-garage">${EN()?'My garage':'Mon garage'}</a></div>
+    <span class="shd-sep" aria-hidden="true"></span><a href="${sectionUrl('garage')}" class="shd-garage" data-act="tab-garage">${EN()?'My garage':'Mon garage'}</a></div>
   <div class="shd-rt">${profileBtn()}<a href="/${other}/garage/" class="shd-lang" data-act="lang" data-lang="${other}" hreflang="${EN()?'fr-CA':'en-CA'}">${n.other}</a></div>
   </div>`; }
 document.addEventListener('click', e=>{ if(e.target.closest('.shd-garage')) e.preventDefault(); }, true); // « Mon garage » : ouvre l'onglet sans recharger
+/* Adresses directes des sections (conventions du site : chemin traduit) : /fr-ca/garage/mon-garage, /en-ca/garage/my-garage. */
+const SECTIONS = { garage: { 'fr-ca':'mon-garage', 'en-ca':'my-garage' } };
+const sectionUrl = sec => BASE + '/' + SECTIONS[sec][LANG];
+function sectionFromPath(){ const rest=location.pathname.replace(/^\/(en-ca|fr-ca)\/garage/,'').replace(/\/+$/,'');
+  for(const [sec,slugs] of Object.entries(SECTIONS)) if(Object.values(slugs).some(x=>rest==='/'+x)) return sec; return null; }
+// Garde l'adresse en phase avec l'écran : Mon garage → …/mon-garage, ailleurs → …/garage/ (paramètres conservés)
+function syncUrl(){ try{ const want = S.screen==='garage' ? sectionUrl('garage') : (sectionFromPath() ? BASE+'/' : null);
+  const cur = location.pathname.replace(/\/+$/,''); if(want && cur!==want.replace(/\/+$/,'')) history.replaceState(history.state,'',want+location.search+location.hash); }catch(e){} }
 const langBtn = () => `<a class="lang-sw" href="/${EN()?'fr-ca':'en-ca'}/garage/" data-act="lang" data-lang="${EN()?'fr-ca':'en-ca'}" hreflang="${EN()?'fr-CA':'en-CA'}" lang="${EN()?'fr':'en'}" data-noi18n aria-label="${EN()?'Version française':'English version'}">${EN()?'FR':'EN'}</a>`;
 const DEMO_DEFAULT_HOSTS = ['ai.shopicar.com', 'www.shopicar.com', 'shopicar.com', 'staging.shopicar.com'];
 // Provenance du visiteur (QR dynamique agent.shopicar.com/q/<code> → ?qr=<code>&utm_…) : premier contact gardé 30 jours sur l'appareil,
@@ -893,7 +901,7 @@ function confPersist(){ S.cars.forEach(c=>{ if(hasConf(c)&&!c.confNo){ confNo(c)
 function rerender(){ const y=scrollY; render(); scrollTo(0,y); }
 
 /* ============ RENDU ============ */
-function render(){ try{ confPersist(); }catch(e){} try{ renderSiteHeader(); }catch(e){}
+function render(){ try{ confPersist(); }catch(e){} try{ renderSiteHeader(); }catch(e){} setTimeout(syncUrl,0);
   const app=$('#app'); const s=S.screen;
   if(s==='home') app.innerHTML=vHome();
   else if(s==='vin') app.innerHTML=vVin();
@@ -2272,7 +2280,7 @@ async function openFromLink(){ const tok=new URLSearchParams(location.search).ge
       S.cars.push(c); await Store.save(c);
     }catch(e){ toast('Ce lien n\'est plus valide.'); return; } }
   S.current=c; await pollLead(c); go(screenFor(c)); }
-applyLang(); render(); loadGarage(); initAdmin(); openFromLink();
+applyLang(); if(sectionFromPath()==='garage') S.screen='garage'; render(); loadGarage(); initAdmin(); openFromLink();
 </script>
 </body>
 </html>
