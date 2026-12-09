@@ -816,7 +816,9 @@ window.I18N_EN = {
 "Courriel": "Email",
 "ex. vous@exemple.com": "e.g. you@example.com",
 "Pour vous joindre au sujet de votre dossier.": "To reach you about your file.",
-"Entrez une adresse courriel valide (ex. vous@exemple.com).": "Enter a valid email address (e.g. you@example.com)."
+"Entrez une adresse courriel valide (ex. vous@exemple.com).": "Enter a valid email address (e.g. you@example.com).",
+"Quel est votre numéro de cellulaire ?": "What is your cell phone number?",
+"C'est là que nous vous envoyons votre offre par texto.": "That's where we text you your offer."
 },
 "rules": [
 [

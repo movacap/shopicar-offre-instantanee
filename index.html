@@ -31,6 +31,9 @@ h1,h2,h3{font-family:var(--f-display);font-weight:600;letter-spacing:-.025em;mar
 #app{max-width:520px;margin:0 auto;min-height:100%;padding-bottom:110px}
 /* ===== En-tête au style du site shopicar.com (components/header du site : fond blanc, logo noir, police système) :
    logo + « Mon garage » + langue. Couleurs Tailwind : gray-100 f3f4f6, gray-300 d1d5db, gray-700 374151, gray-900 111827. ===== */
+.wiz-bar{display:flex;align-items:center;gap:14px;margin:4px 0 6px}.wiz-track{flex:1;height:8px;border-radius:99px;background:#e5e7eb;overflow:hidden}.wiz-track i{display:block;height:100%;background:var(--acc);border-radius:99px;transition:width .3s}.wiz-bar .num{font-weight:600;color:#4b5563;font-size:15px}
+.wiz-h{font-size:30px;line-height:1.15;margin:6px 0 0}.wiz-sub{color:var(--muted);font-size:17px;margin:0}
+@media (min-width:768px){ .wrap.wiz{max-width:640px} .wiz-h{font-size:38px} }
 .shd{background:#fff;border-bottom:1px solid #f3f4f6;font-family:-apple-system,"system-ui","Segoe UI",Roboto,Helvetica,Arial,sans-serif;letter-spacing:normal;line-height:1.5;color:#374151;position:relative;z-index:40}
 .shd *{box-sizing:border-box}
 .shd a{text-decoration:none;color:inherit}
@@ -38,6 +41,8 @@ h1,h2,h3{font-family:var(--f-display);font-weight:600;letter-spacing:-.025em;mar
 .shd-logo{display:flex;align-items:center}.shd-logo img{height:32px;width:auto;display:block}
 .shd-brand{display:flex;align-items:center;gap:16px;min-width:0}
 .shd-sep{width:1px;height:28px;background:#d1d5db}
+.shd-plogo{height:40px;width:auto;max-width:200px;object-fit:contain;display:block}
+@media (max-width:420px){ .shd-plogo{height:32px;max-width:150px} }
 .shd .shd-garage{font-size:20px;font-weight:600;color:#111827;letter-spacing:-.01em;white-space:nowrap}
 @media (max-width:420px){ .shd-logo img{height:26px} .shd .shd-garage{font-size:17px} .shd-brand{gap:12px} .shd-sep{height:22px} }
 .shd-rt{display:flex;align-items:center;gap:16px}
@@ -536,7 +541,7 @@ const TITLE_FR = document.title;
 function applyLang(){ document.documentElement.lang = EN() ? 'en-CA' : 'fr-CA'; document.title = tr(TITLE_FR); renderSiteHeader(); }
 /* Bouton FR | EN : change la langue sur place (même écran, mêmes paramètres, même session), sans recharger la page. */
 function setLang(l){ if(!LANGS.includes(l) || l===LANG) return; LANG=l; BASE='/'+l+'/garage';
-  const rest=location.pathname.replace(/^\/(en-ca|fr-ca)\/garage/,'')||'/';
+  let rest=location.pathname.replace(/^\/(en-ca|fr-ca)\/garage/,'')||'/'; if(PARTNER) rest=rest.replace(/^\/(partenaire|partner)\//, '/'+PARTNER_SLUG[l]+'/');
   try{ history.replaceState(history.state,'',BASE+rest+location.search+location.hash); }catch(e){}
   applyLang(); const m=$('#modal'); if(m && !EN()) m.innerHTML=''; rerender(); if(EN()) I18N.walk(document.body); }
 /* En-tête au style du site shopicar.com (fond blanc, logo noir, police et couleurs du composant components/header du site),
@@ -548,7 +553,7 @@ const SITE_NAV = {
 function renderSiteHeader(){ const el=document.getElementById('site-hd'); if(!el) return; const n=SITE_NAV[LANG]; const other=EN()?'fr-ca':'en-ca';
   el.innerHTML=`<div class="shd-in">
   <div class="shd-brand"><a href="${n.home[0]}" title="${n.home[1]}" class="shd-logo"><img src="${BASE}/shopicar-logo-black.png" alt="Shopicar Logo"></a>
-    <span class="shd-sep" aria-hidden="true"></span><a href="${sectionUrl('garage')}" class="shd-garage" data-act="tab-garage">${EN()?'My garage':'Mon garage'}</a></div>
+    <span class="shd-sep" aria-hidden="true"></span>${PARTNER ? (PARTNER.logo ? `<img class="shd-plogo" src="${esc(PARTNER.logo)}" alt="${esc(PARTNER.name||'')}">` : `<span class="shd-garage">${esc(PARTNER.name||'')}</span>`) : `<a href="${sectionUrl('garage')}" class="shd-garage" data-act="tab-garage">${EN()?'My garage':'Mon garage'}</a>`}</div>
   <div class="shd-rt">${profileBtn()}<a href="/${other}/garage/" class="shd-lang" data-act="lang" data-lang="${other}" hreflang="${EN()?'fr-CA':'en-CA'}">${n.other}</a></div>
   </div>`; }
 document.addEventListener('click', e=>{ if(e.target.closest('.shd-garage')) e.preventDefault(); }, true); // « Mon garage » : ouvre l'onglet sans recharger
@@ -559,19 +564,27 @@ const sectionUrl = sec => BASE + '/' + SECTIONS[sec][LANG];
 function sectionFromPath(){ const rest=location.pathname.replace(/^\/(en-ca|fr-ca)\/garage/,'').replace(/\/+$/,'');
   for(const [sec,slugs] of Object.entries(SECTIONS)) if(Object.values(slugs).some(x=>rest==='/'+x)) return sec; return null; }
 // Garde l'adresse en phase avec l'écran : Mon garage → …/mon-garage, ailleurs → …/garage/ (paramètres conservés)
-function syncUrl(){ try{ const sec = SECTIONS[S.screen] ? S.screen : null; const want = sec ? sectionUrl(sec) : (sectionFromPath() ? BASE+'/' : null);
+function syncUrl(){ try{ if(PARTNER && ['wiz','vin','confirm','loading','home'].includes(S.screen)){ const want=partnerPath(); if(location.pathname!==want) history.replaceState(history.state,'',want+location.search+location.hash); return; } const sec = SECTIONS[S.screen] ? S.screen : null; const want = sec ? sectionUrl(sec) : (sectionFromPath() ? BASE+'/' : null);
   const cur = location.pathname.replace(/\/+$/,''); if(want && cur!==want.replace(/\/+$/,'')) history.replaceState(history.state,'',want+location.search+location.hash); }catch(e){} }
 const langBtn = () => `<a class="lang-sw" href="/${EN()?'fr-ca':'en-ca'}/garage/" data-act="lang" data-lang="${EN()?'fr-ca':'en-ca'}" hreflang="${EN()?'fr-CA':'en-CA'}" lang="${EN()?'fr':'en'}" data-noi18n aria-label="${EN()?'Version française':'English version'}">${EN()?'FR':'EN'}</a>`;
 const DEMO_DEFAULT_HOSTS = ['ai.shopicar.com', 'www.shopicar.com', 'shopicar.com', 'staging.shopicar.com'];
+/* Mode partenaire (ex. OK Pneus Hamel, distributeur du réseau Shopicar dans 360inspek) :
+   /fr-ca/garage/partenaire/<jeton>, /en-ca/garage/partner/<jeton> (jeton = lien ou QR du partenaire, intake_links.token).
+   Même app, mêmes questions, même calcul : en-tête aux deux logos, une question par écran (1/N), cellulaire confirmé en premier.
+   Le dossier part avec la source du partenaire (utm_source=partenaire, utm_campaign=<jeton>). */
+const PARTNER_SLUG = { 'fr-ca':'partenaire', 'en-ca':'partner' };
+const PARTNER_TOKEN = (/^\/(?:en-ca|fr-ca)\/garage\/(?:partenaire|partner)\/([a-f0-9]{16,64})\/?$/.exec(location.pathname)||[])[1] || null;
+let PARTNER = PARTNER_TOKEN ? { token:PARTNER_TOKEN, name:'', logo:'' } : null;
+const partnerPath = () => PARTNER ? `${BASE}/${PARTNER_SLUG[LANG]}/${PARTNER.token}` : null;
 // Provenance du visiteur (QR dynamique agent.shopicar.com/q/<code> → ?qr=<code>&utm_…) : premier contact gardé 30 jours sur l'appareil,
 // envoyé avec le dossier (lead.source) pour que la fiche 360inspek affiche le QR d'origine.
 const LEAD_SOURCE = (()=>{ const K='sc_source', TTL=30*864e5;
   try{ const q=new URLSearchParams(location.search); const pick=k=>(q.get(k)||'').slice(0,120);
-    const fresh={ qr:/^[a-zA-Z0-9]{6,16}$/.test(q.get('qr')||'')?q.get('qr'):'', utm_source:pick('utm_source'), utm_medium:pick('utm_medium'), utm_campaign:pick('utm_campaign'),
+    const fresh={ qr:/^[a-zA-Z0-9]{6,16}$/.test(q.get('qr')||'')?q.get('qr'):'', utm_source:PARTNER_TOKEN?'partenaire':pick('utm_source'), utm_medium:PARTNER_TOKEN?'partner':pick('utm_medium'), utm_campaign:PARTNER_TOKEN||pick('utm_campaign'),
       referrer:(document.referrer||'').slice(0,200), landing:(location.pathname+location.search).slice(0,200), at:new Date().toISOString() };
     let old=null; try{ old=JSON.parse(localStorage.getItem(K)||'null'); }catch(e){}
     if(old && Date.now()-Date.parse(old.at||0)>TTL) old=null;
-    if(fresh.qr || fresh.utm_source){ if(!old || !old.qr || fresh.qr){ try{ localStorage.setItem(K,JSON.stringify(fresh)); }catch(e){} return fresh; } }
+    if(fresh.qr || fresh.utm_source){ if(!old || !old.qr || fresh.qr || PARTNER_TOKEN){ try{ localStorage.setItem(K,JSON.stringify(fresh)); }catch(e){} return fresh; } }
     return old;
   }catch(e){ return null; } })();
 const DEMO_OFFERS = (()=>{ const def=DEMO_DEFAULT_HOSTS.includes(location.hostname); try{ const q=new URLSearchParams(location.search).get('demo'); if(q==='1') localStorage.setItem('sc_demo','1'); if(q==='0') localStorage.setItem('sc_demo','0'); const v=localStorage.getItem('sc_demo'); return v==='1' || (v===null && def); }catch(e){ return /[?&]demo=1/.test(location.search) || (def && !/[?&]demo=0/.test(location.search)); } })();
@@ -720,6 +733,7 @@ async function otpCheck(){ if(OTP.busy||OTP.code.length!==6) return; OTP.busy=tr
   try{ const {ok,j}=await verifyApi({action:'check', phone:OTP.phone, code:OTP.code}); OTP.busy=false;
     if(ok&&j.token){ PV.set({phone:OTP.phone, token:j.token, at:Date.now()}); $('#modal').innerHTML='';
       if(OTP.mode==='login'){ toast('Connecté. Votre garage est à jour.'); go('garage'); syncGarage(true); }
+      else if(OTP.mode==='wiz'){ S.wi=0; go('vin'); syncGarage(false); }
       else { const a=S.draft.answers; runValuation(); syncGarage(false).then(()=>{ const pf=PROFILE.get()||{}; const up={};
           if(!pf.full_name&&a.nom) up.full_name=a.nom.trim(); if(!pf.postal&&a.postal) up.postal=String(a.postal).trim().toUpperCase();
           if(Object.keys(up).length) profileApi(up).catch(()=>{}); }); }
@@ -911,6 +925,7 @@ function render(){ try{ confPersist(); }catch(e){} try{ renderSiteHeader(); }cat
   else if(s==='vin') app.innerHTML=vVin();
   else if(s==='confirm') app.innerHTML=vConfirm();
   else if(s==='quiz') app.innerHTML=vQuiz();
+  else if(s==='wiz') app.innerHTML=vWiz();
   else if(s==='loading') app.innerHTML=vLoading();
   else if(s==='estimate') app.innerHTML=vEstimate();
   else if(s==='search') app.innerHTML=vSearch();
@@ -944,7 +959,9 @@ function vHome(){
     <button class="btn ghost" data-act="julia-novin">Je n'ai pas mon NIV sous la main</button>
   </div>`; }
 
-function vVin(){ const d=S.draft; const v=d.vin; const len=v.length; const ok=len===17 && vinCheck(v);
+function vVin(){ return (S.wiz?wizInject(vVin0(), 2):vVin0()); }
+function wizInject(html, n){ return html.replace('<div class="wrap">', '<div class="wrap">'+wizBar(n)); }
+function vVin0(){ const d=S.draft; const v=d.vin; const len=v.length; const ok=len===17 && vinCheck(v);
   const hint = len===0?'17 caractères' : len<17? `${len}/17` : ok? 'NIV valide' : 'Vérifiez le NIV : un caractère semble erroné';
   return `${topbar('Votre NIV','home')}
   <div class="wrap">
@@ -972,7 +989,8 @@ function optionsCardHTML(v, a){ const o=cbbFor(v); if(!o||(!o.detectees.length&&
     ${o.aConfirmer.length?`<div class="q"><span class="ql">Votre auto a-t-elle ces options ?</span><span class="hint">Cochez seulement celles installées en usine. Nous les vérifions sur les photos.</span>
       <div class="chips" role="group" aria-label="Options">${o.aConfirmer.map(x=>{ const on=sel.includes(x.code); return `<button class="chip ${on?'on':''}" aria-pressed="${on}" data-act="opt" data-v="${esc(x.code)}">${esc(x.label)}</button>`; }).join('')}</div></div>`:''}
   </div>`; }
-function vConfirm(){ const d=S.draft, v=d.vehicle||{};
+function vConfirm(){ return (S.wiz?wizInject(vConfirm0(), 3):vConfirm0()); }
+function vConfirm0(){ const d=S.draft, v=d.vehicle||{};
   return `${topbar('Votre véhicule','vin')}
   <div class="wrap">
     <div class="card">
@@ -1759,7 +1777,7 @@ function bindInputs(){
       const ok=n.length===17&&vinCheck(n); const h=$('#vinHint'); h.textContent= n.length===0?'17 caractères': n.length<17?`${n.length}/17`: ok?'NIV valide':'Vérifiez le NIV : un caractère semble erroné';
       h.style.color= ok?'var(--ok)': n.length===17?'var(--bad)':'var(--muted)'; $('#vinGo').disabled = n.length!==17; }); }
   document.querySelectorAll('[data-veh]').forEach(el=>el.addEventListener('input',()=>{ S.draft.vehicle[el.dataset.veh]=el.value; }));
-  document.querySelectorAll('[data-qi]').forEach(el=>el.addEventListener('input',()=>{ S.draft.answers[el.dataset.qi]=el.value; if(el.dataset.qi==='nom') S.draft.answers.prenom=el.value.trim().split(/\s+/)[0]||''; const b=$('#quizNext'); if(b) b.disabled=!visibleQs(S.step,S.draft.answers).every(q=>answered(q,S.draft.answers)); }));
+  document.querySelectorAll('[data-qi]').forEach(el=>el.addEventListener('input',()=>{ S.draft.answers[el.dataset.qi]=el.value; if(el.dataset.qi==='nom') S.draft.answers.prenom=el.value.trim().split(/\s+/)[0]||''; const b=$('#quizNext'); if(b) b.disabled = S.screen==='wiz' ? !wizOk() : !visibleQs(S.step,S.draft.answers).every(q=>answered(q,S.draft.answers)); }));
   document.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener('input',()=>{ S.current.pickup=S.current.pickup||{}; S.current.pickup[el.dataset.pk]=el.value; Store.save(S.current); if(el.type==='date') rerender(); const ok=$('[data-act="prep-rdv-ok"]'); if(ok) ok.disabled=!pickupOk(S.current); }));
   document.querySelectorAll('[data-pk="adresse"]').forEach(el=>el.addEventListener('change',()=>setTimeout(()=>{ if(document.activeElement!==el) rerender(); },250))); // délai : le clic qui a fait perdre le focus doit d'abord aboutir
   document.querySelectorAll('[data-doc]').forEach(el=>el.addEventListener('change',async()=>{ const f=el.files[0]; if(!f) return; const c=S.current; const k=el.dataset.doc;
@@ -1778,7 +1796,7 @@ document.addEventListener('click', async e=>{
   else if(a==='admin-settings'){ if(!IS_ADMIN) return; go('settings'); loadSettingsUI(); }
   else if(a==='set-save'){ if(!IS_ADMIN) return; saveSettingsUI(readSettingsForm()); }
   else if(a==='set-reset'){ if(!IS_ADMIN||!SET.defaults) return; SET.data=SET.defaults; rerender(); saveSettingsUI(SET.defaults); }
-  else if(a==='start'){ S.draft=newDraft(); S.step=0; go('vin'); }
+  else if(a==='start'){ if(PARTNER){ wizStart(); return; } S.draft=newDraft(); S.step=0; S.wiz=false; go('vin'); }
   else if(a==='vin'){ go('vin'); }
   else if(a==='scan'){ $('#scanFile').click(); }
   else if(a==='decode'){ decodeVin(); }
@@ -1790,7 +1808,9 @@ document.addEventListener('click', async e=>{
       if(needTrim(v)){ toast('Choisissez votre version (ou « Je ne sais pas »).'); return; }
       { const o=cbbFor(v), ans=S.draft.answers; ans.equipementNiv=o?o.detectees.map(x=>x.label):[]; if(!o){ ans.options=[]; ans.equipement=[]; } }
       if(v.transmission && !S.draft.answers.transmission){ S.draft.answers.transmission = /manu/i.test(v.transmission)?'Manuelle':'Automatique'; }
-      S.step=0; go('quiz'); }
+      S.step=0; if(S.wiz){ S.wi=0; go('wiz'); } else go('quiz'); }
+  else if(a==='wiz-next'){ wizNext(); }
+  else if(a==='wiz-back'){ wizBack(); }
   else if(a==='quiz-back'){ if(S.step>0){ S.step--; go('quiz'); } else go('confirm'); }
   else if(a==='pick'){ const q=STEPS.flatMap(s=>s.qs).find(x=>x.id===el.dataset.q); const v=el.dataset.v; const ans=S.draft.answers;
       if(q.type==='multi'){ let arr=(ans[q.id]||[]).slice(); if(v===q.none) arr = arr.includes(v)?[]:[v]; else { arr=arr.filter(x=>x!==q.none); arr = arr.includes(v)?arr.filter(x=>x!==v):[...arr,v]; } ans[q.id]=arr; }
@@ -2374,6 +2394,32 @@ function jiFinish(){ if(!JI) return; const d=JI.d, v=d.vehicle, a=d.answers; JI=
   S.draft=d; $('#modal').innerHTML='';
   if(phoneOk(a.cell)) runValuation(); else openOtp(); }
 
+
+/* ============ PARTENAIRE : une question par écran ============
+   Étapes : cellulaire (code texto tout de suite) → NIV → véhicule (version, options) → chaque question du formulaire
+   (mêmes libellés, choix, conditions et validations que STEPS) → calcul (runValuation : offre initiale, Mon garage, 360inspek). */
+const WIZ_CELL = { id:'cell', label:'Quel est votre numéro de cellulaire ?', type:'tel', req:true, ph:'514 555-0123', hint:'C\'est là que nous vous envoyons votre offre par texto.' };
+function wizQs(){ const a=(S.draft||{}).answers||{}; const out=[]; for(const st of STEPS) for(const q of st.qs){ if(q.id==='cell') continue; if(q.show && !q.show(a)) continue; out.push(q); } return out; }
+function wizTotal(){ return 3 + wizQs().length; } // cellulaire + NIV + véhicule + questions
+function wizBar(n){ const N=wizTotal(); const pct=Math.round(100*n/N); return `<div class="wiz-bar"><div class="wiz-track"><i style="width:${pct}%"></i></div><span class="num">${n}/${N}</span></div>`; }
+function wizQ(){ return S.wi<0 ? WIZ_CELL : wizQs()[S.wi]; }
+function wizOk(){ const q=wizQ(); return !!q && answered(q, S.draft.answers); }
+function vWiz(){ const q=wizQ(); if(!q) return ''; const n = S.wi<0 ? 1 : 4+S.wi;
+  return `${topbar('', S.wi<0?null:'wiz-back')}<div class="wrap wiz">${wizBar(n)}
+    <h1 class="wiz-h">${esc(q.label)}</h1>${q.hint?`<p class="wiz-sub">${esc(q.hint)}</p>`:''}
+    <div class="card">${qHTML(Object.assign({}, q, {hint:''}), S.draft.answers)}</div>
+    <button class="btn pri big" id="quizNext" data-act="wiz-next" ${wizOk()?'':'disabled'}>Continuer</button></div>`; }
+function wizStart(){ S.draft=newDraft(); S.wiz=true; S.wi=-1; S.step=0; go('wiz'); }
+function wizNext(){ const q=wizQ(); if(!q || !answered(q,S.draft.answers)) return;
+  if(S.wi<0){ const cell=S.draft.answers.cell; if(phoneOk(cell)){ S.wi=0; go('vin'); } else { OTP={ mode:'wiz', phone:phoneE164(cell), busy:false, sending:true, err:'', info:'', code:'' }; renderOtp(); otpSend(false); } return; }
+  if(q.id==='km') prefetchMarket();
+  if(q.id==='roulable' && S.draft.answers.roulable==='Non') return;
+  if(S.wi < wizQs().length-1){ S.wi++; go('wiz'); return; }
+  runValuation(); }
+function wizBack(){ if(S.wi>0){ S.wi--; go('wiz'); } else go('confirm'); }
+async function loadPartner(){ if(!PARTNER) return; try{ const r=await fetch(BASE+'/api/partner?token='+encodeURIComponent(PARTNER.token)); const j=await r.json();
+    if(r.ok && j.ok){ PARTNER.name=j.name||''; PARTNER.logo=j.logo||''; } else { PARTNER=null; toast('Ce lien n\'est plus valide.'); go('home'); } }catch(e){} renderSiteHeader(); }
+
 /* ============ GARAGE ============ */
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && ['garage','home'].includes(S.screen)) syncGarage(false); }); // retour sur l'onglet : garage à jour
 async function loadGarage(){ const list=await Store.list(); S.cars=list; S.loaded=true; setTimeout(()=>syncGarage(false).then(inspekBackfill),0); list.forEach(c=>{ if(c.estimate&&!c.dbSaved) Cloud.save(c); }); if(S.screen==='garage'||S.screen==='home') rerender(); }
@@ -2391,7 +2437,7 @@ async function openFromLink(){ const tok=new URLSearchParams(location.search).ge
       S.cars.push(c); await Store.save(c);
     }catch(e){ toast('Ce lien n\'est plus valide.'); return; } }
   S.current=c; await pollLead(c); go(screenFor(c)); }
-applyLang(); { const sec=sectionFromPath(); if(sec==='garage') S.screen='garage'; else if(sec==='vin'){ S.draft=newDraft(); S.step=0; S.screen='vin'; } } render(); loadGarage(); initAdmin(); openFromLink();
+applyLang(); if(PARTNER){ S.draft=newDraft(); S.wiz=true; S.wi=-1; S.step=0; S.screen='wiz'; loadPartner(); } else { const sec=sectionFromPath(); if(sec==='garage') S.screen='garage'; else if(sec==='vin'){ S.draft=newDraft(); S.step=0; S.screen='vin'; } } render(); loadGarage(); initAdmin(); openFromLink();
 </script>
 </body>
 </html>

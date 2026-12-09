@@ -82,6 +82,14 @@
       "destination": "/index.html"
     },
     {
+      "source": "/:lang(en-ca|fr-ca)/garage/:kind(partenaire|partner)/:token",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/:lang(en-ca|fr-ca)/garage/:kind(partenaire|partner)/:token/",
+      "destination": "/index.html"
+    },
+    {
       "source": "/:lang(en-ca|fr-ca)/garage/:path*",
       "destination": "/:path*"
     }
