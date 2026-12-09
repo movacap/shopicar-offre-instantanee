@@ -40,6 +40,8 @@ h1,h2,h3{font-family:var(--f-display);font-weight:600;letter-spacing:-.025em;mar
 .shd-sep{width:1px;height:28px;background:#d1d5db}
 .shd .shd-garage{font-size:20px;font-weight:600;color:#111827;letter-spacing:-.01em;white-space:nowrap}
 @media (max-width:420px){ .shd-logo img{height:26px} .shd .shd-garage{font-size:17px} .shd-brand{gap:12px} .shd-sep{height:22px} }
+.shd-rt{display:flex;align-items:center;gap:16px}
+.shd .pf-btn{width:40px;height:40px}
 .shd-lang{font-size:14px;font-weight:500;line-height:20px;color:#374151}.shd-lang:hover{color:#111827}
 @media (min-width:1024px){ .shd-in{padding:calc(env(safe-area-inset-top) + 16px) 24px 16px} }
 /* Sous-barre de l'app (retour, étape, Mon profil), sous l'en-tête du site */
@@ -547,7 +549,7 @@ function renderSiteHeader(){ const el=document.getElementById('site-hd'); if(!el
   el.innerHTML=`<div class="shd-in">
   <div class="shd-brand"><a href="${n.home[0]}" title="${n.home[1]}" class="shd-logo"><img src="${BASE}/shopicar-logo-black.png" alt="Shopicar Logo"></a>
     <span class="shd-sep" aria-hidden="true"></span><a href="${BASE}/" class="shd-garage" data-act="tab-garage">${EN()?'My garage':'Mon garage'}</a></div>
-  <a href="/${other}/garage/" class="shd-lang" data-act="lang" data-lang="${other}" hreflang="${EN()?'fr-CA':'en-CA'}">${n.other}</a>
+  <div class="shd-rt">${profileBtn()}<a href="/${other}/garage/" class="shd-lang" data-act="lang" data-lang="${other}" hreflang="${EN()?'fr-CA':'en-CA'}">${n.other}</a></div>
   </div>`; }
 document.addEventListener('click', e=>{ if(e.target.closest('.shd-garage')) e.preventDefault(); }, true); // « Mon garage » : ouvre l'onglet sans recharger
 const langBtn = () => `<a class="lang-sw" href="/${EN()?'fr-ca':'en-ca'}/garage/" data-act="lang" data-lang="${EN()?'fr-ca':'en-ca'}" hreflang="${EN()?'fr-CA':'en-CA'}" lang="${EN()?'fr':'en'}" data-noi18n aria-label="${EN()?'Version française':'English version'}">${EN()?'FR':'EN'}</a>`;
@@ -891,7 +893,7 @@ function confPersist(){ S.cars.forEach(c=>{ if(hasConf(c)&&!c.confNo){ confNo(c)
 function rerender(){ const y=scrollY; render(); scrollTo(0,y); }
 
 /* ============ RENDU ============ */
-function render(){ try{ confPersist(); }catch(e){}
+function render(){ try{ confPersist(); }catch(e){} try{ renderSiteHeader(); }catch(e){}
   const app=$('#app'); const s=S.screen;
   if(s==='home') app.innerHTML=vHome();
   else if(s==='vin') app.innerHTML=vVin();
@@ -909,9 +911,10 @@ function render(){ try{ confPersist(); }catch(e){}
   else if(s==='profile') app.innerHTML=vProfile();
   renderTabs(); setTabsH(); bindInputs();
 }
-function topbar(title, back, right){ if(!back && !title && !right) return ''; return `<div class="top">${back?`<button class="back" data-act="${back}" aria-label="Retour">‹</button>`:'<span style="width:36px"></span>'}${title?`<div style="font-weight:700">${esc(title)}</div>`:''}<div class="top-r">${right||'<span style="width:38px"></span>'}</div></div>`; }
+function topbar(title, back){ if(!back) return ''; // sous-barre seulement pour revenir en arrière (étape en cours); Mon profil est dans l'en-tête
+  return `<div class="top"><button class="back" data-act="${back}" aria-label="Retour">‹</button>${title?`<div style="font-weight:700">${esc(title)}</div>`:''}<span style="width:36px"></span></div>`; }
 const PROFILE_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>';
-const profileBtn = () => { const pv=PV.get(); const on=!!(pv&&pv.token); return `<button class="pf-btn${on?' on':''}" data-act="profile-open" aria-label="Mon profil">${PROFILE_ICON}</button>`; };
+const profileBtn = () => { const pv=PV.get(); const on=!!(pv&&pv.token); return `<button class="pf-btn${on?' on':''}" data-act="profile-open" aria-label="${EN()?'My profile':'Mon profil'}">${PROFILE_ICON}</button>`; };
 
 function vHome(){
   const active=S.cars.filter(c=>!c.archived).length; // même compte que « Mes autos » dans Mon garage
@@ -1564,7 +1567,7 @@ function garageCard(c){ const st=statusInfo(c); const noArch=!c.archived && hasC
       ${!c.archived&&['offre','a_valider'].includes(c.status)&&Date.now()<c.expiresAt?`<div class="muted small">Valide encore <b class="num" data-cd="${c.expiresAt}">${timeLeft(c.expiresAt-Date.now())}</b></div>`:''}
     </div></div>`; }
 function vGarage(){ const all=S.cars.slice().sort((a,b)=>b.createdAt-a.createdAt); const cars=all.filter(c=>!c.archived), arch=all.filter(c=>c.archived); const pv=PV.get(); const gf=S.gf||(GROUPS.map(g=>g[0]).find(k=>cars.some(c=>carGroup(c)===k))||'encours'); const shown=cars.filter(c=>carGroup(c)===gf);
-  return `${topbar('Mon garage', null, profileBtn())}
+  return `${topbar()}
   <div class="wrap garage">
     ${pv&&pv.token?'':`<div class="card"><h3>Retrouvez toutes vos autos</h3><p class="muted small" style="margin:0">Connectez-vous avec votre cellulaire pour voir votre garage sur tous vos appareils.</p><button class="btn sec" data-act="login">Me connecter avec mon cellulaire</button></div>`}
     ${!S.loaded?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement de votre garage…</span></div></div>`:''}
