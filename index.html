@@ -32,6 +32,9 @@ h1,h2,h3{font-family:var(--f-display);font-weight:600;letter-spacing:-.025em;mar
 /* ===== En-tête au style du site shopicar.com (components/header du site : fond blanc, logo noir, police système) :
    logo + « Mon garage » + langue. Couleurs Tailwind : gray-100 f3f4f6, gray-300 d1d5db, gray-700 374151, gray-900 111827. ===== */
 .wiz-bar{display:flex;align-items:center;gap:14px;margin:4px 0 6px}.wiz-track{flex:1;height:8px;border-radius:99px;background:#e5e7eb;overflow:hidden}.wiz-track i{display:block;height:100%;background:var(--acc);border-radius:99px;transition:width .3s}.wiz-bar .num{font-weight:600;color:#4b5563;font-size:15px}
+.wrap.wiz .card .ql{display:none}
+body.partner-flow #tabs{display:none}
+body.partner .shd-brand{min-width:0}
 .wiz-h{font-size:30px;line-height:1.15;margin:6px 0 0}.wiz-sub{color:var(--muted);font-size:17px;margin:0}
 @media (min-width:768px){ .wrap.wiz{max-width:640px} .wiz-h{font-size:38px} }
 .shd{background:#fff;border-bottom:1px solid #f3f4f6;font-family:-apple-system,"system-ui","Segoe UI",Roboto,Helvetica,Arial,sans-serif;letter-spacing:normal;line-height:1.5;color:#374151;position:relative;z-index:40}
@@ -42,7 +45,7 @@ h1,h2,h3{font-family:var(--f-display);font-weight:600;letter-spacing:-.025em;mar
 .shd-brand{display:flex;align-items:center;gap:16px;min-width:0}
 .shd-sep{width:1px;height:28px;background:#d1d5db}
 .shd-plogo{height:40px;width:auto;max-width:200px;object-fit:contain;display:block}
-@media (max-width:420px){ .shd-plogo{height:32px;max-width:150px} }
+@media (max-width:520px){ body.partner .shd-logo img{height:22px} body.partner .shd-plogo{height:30px;max-width:104px} body.partner .shd-brand{gap:10px} body.partner .shd-sep{height:22px} body.partner .shd-rt{gap:10px} }
 .shd .shd-garage{font-size:20px;font-weight:600;color:#111827;letter-spacing:-.01em;white-space:nowrap}
 @media (max-width:420px){ .shd-logo img{height:26px} .shd .shd-garage{font-size:17px} .shd-brand{gap:12px} .shd-sep{height:22px} }
 .shd-rt{display:flex;align-items:center;gap:16px}
@@ -919,7 +922,7 @@ function confPersist(){ S.cars.forEach(c=>{ if(hasConf(c)&&!c.confNo){ confNo(c)
 function rerender(){ const y=scrollY; render(); scrollTo(0,y); }
 
 /* ============ RENDU ============ */
-function render(){ try{ confPersist(); }catch(e){} try{ renderSiteHeader(); }catch(e){} setTimeout(syncUrl,0);
+function render(){ try{ confPersist(); }catch(e){} try{ document.body.classList.toggle('partner', !!PARTNER); document.body.classList.toggle('partner-flow', !!PARTNER && ['wiz','vin','confirm','loading'].includes(S.screen)); }catch(e){} try{ renderSiteHeader(); }catch(e){} setTimeout(syncUrl,0);
   const app=$('#app'); const s=S.screen;
   if(s==='home') app.innerHTML=vHome();
   else if(s==='vin') app.innerHTML=vVin();
@@ -2067,7 +2070,7 @@ async function runValuation(){ const d=S.draft, v=d.vehicle, a=d.answers; S.load
   }catch(e){ err=e; }
   clearInterval(loadTimer);
   if(val&&est&&est.estimate&&S.screen==='loading'){ S.loadDone=true; S.loadStage=LOAD_STEPS.length; render(); await new Promise(r=>setTimeout(r,450)); }
-  if(!val||!est||!est.estimate){ go('quiz', {error: err && err.code==='rate_limited' ? "Beaucoup de demandes en ce moment. Réessayez dans une minute." : err && err.code==='no_key' ? "Le serveur n'est pas configuré : la clé ANTHROPIC_API_KEY manque dans Vercel." : "Le calcul n'a pas abouti. Réessayez." + (err&&err.message?" (détail : "+err.message+")":"")}); return; }
+  if(!val||!est||!est.estimate){ go(S.wiz?'wiz':'quiz', {error: err && err.code==='rate_limited' ? "Beaucoup de demandes en ce moment. Réessayez dans une minute." : err && err.code==='no_key' ? "Le serveur n'est pas configuré : la clé ANTHROPIC_API_KEY manque dans Vercel." : "Le calcul n'a pas abouti. Réessayez." + (err&&err.message?" (détail : "+err.message+")":"")}); return; }
   const offer=est.estimate, fee=(est.internal&&est.internal.fee)||null;
   const t=a.titre||[]; const review = !est.enough || a.roulable==='Non' || t.includes('Reconstruit / VGA') || t.includes('Reconstruit / VGR') || t.includes('Inondation ou feu') || (val.drapeaux||[]).length>2 || offer<1000;
   const now=Date.now();
@@ -2407,7 +2410,7 @@ function wizOk(){ const q=wizQ(); return !!q && answered(q, S.draft.answers); }
 function vWiz(){ const q=wizQ(); if(!q) return ''; const n = S.wi<0 ? 1 : 4+S.wi;
   return `${topbar('', S.wi<0?null:'wiz-back')}<div class="wrap wiz">${wizBar(n)}
     <h1 class="wiz-h">${esc(q.label)}</h1>${q.hint?`<p class="wiz-sub">${esc(q.hint)}</p>`:''}
-    <div class="card">${qHTML(Object.assign({}, q, {hint:''}), S.draft.answers)}</div>
+    <div class="card">${qHTML(Object.assign({}, q, {hint:''}), S.draft.answers)}</div>${S.error?`<div class="err">${esc(S.error)}</div>`:''}
     <button class="btn pri big" id="quizNext" data-act="wiz-next" ${wizOk()?'':'disabled'}>Continuer</button></div>`; }
 function wizStart(){ S.draft=newDraft(); S.wiz=true; S.wi=-1; S.step=0; go('wiz'); }
 function wizNext(){ const q=wizQ(); if(!q || !answered(q,S.draft.answers)) return;
