@@ -51,7 +51,7 @@
       ]
     },
     {
-      "source": "/(garage/)?(favicon.png|logo-blanc.png)",
+      "source": "/((?:en-ca|fr-ca)/garage/)?(favicon.png|logo-blanc.png)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -62,19 +62,19 @@
   ],
   "rewrites": [
     {
-      "source": "/garage/api/:path*",
+      "source": "/:lang(en-ca|fr-ca)/garage/api/:path*",
       "destination": "/api/:path*"
     },
     {
-      "source": "/garage",
+      "source": "/:lang(en-ca|fr-ca)/garage",
       "destination": "/index.html"
     },
     {
-      "source": "/garage/",
+      "source": "/:lang(en-ca|fr-ca)/garage/",
       "destination": "/index.html"
     },
     {
-      "source": "/garage/:path*",
+      "source": "/:lang(en-ca|fr-ca)/garage/:path*",
       "destination": "/:path*"
     }
   ]

@@ -4,14 +4,19 @@ App mobile pour les particuliers : scan ou saisie du NIV, questionnaire court, o
 
 Projet indépendant : aucun lien avec HomPilot ni avec l'infrastructure de Julia.
 
-## Adresse publique : www.shopicar.com/garage (déc. 2026)
-L'app est servie sous **https://www.shopicar.com/garage** par une réécriture Vercel du site principal (projet `shopicar-website`, équipe Movacap) :
-`/garage/:path*` → ce projet (`/garage/:path*`). Les deux dépôts restent indépendants; aucune iframe.
-- Toutes les adresses de l'app passent par `BASE = '/garage'` (index.html). `vercel.json` sert `/garage/*` (pages, `/garage/api/*` → `/api/*`).
-- Réponses privées : `Cache-Control: private, no-store` et `X-Robots-Tag: noindex, nofollow` partout (sauf logo et favicon).
-- Témoins HttpOnly, chemin `/garage` : `sc_acces` (mot de passe), `sc_vt` (cellulaire confirmé, 180 jours, posé par `api/verify`), `sc_ak` (clé Super Admin). Le jeton du cellulaire et la clé Super Admin ne sont plus dans le stockage de la page (le site principal charge des scripts tiers sur la même origine).
-- Anciennes adresses : avec `GARAGE_REDIRECT=1` dans Vercel, les pages de `ai.shopicar.com` renvoient (308) vers `https://www.shopicar.com/garage` + même chemin et paramètres (`?o=`, `?qr=`, utm). Retirer la variable = retour arrière.
-- Liens texto 360inspek (`vehicle-offer`, `LEAD_APP`) et QR (`qr_links.target_url`) : `https://www.shopicar.com/garage/?o=<jeton>`.
+## Adresses publiques : www.shopicar.com/fr-ca/garage et /en-ca/garage (déc. 2026)
+L'app suit les conventions de langue du site : **https://www.shopicar.com/fr-ca/garage** et **/en-ca/garage**, servies par une réécriture
+Vercel du site principal (projet `shopicar-website`, équipe Movacap) vers ce projet. Les deux dépôts restent indépendants; aucune iframe.
+- La langue vient de l'adresse (`LANG`, `BASE = '/<langue>/garage'` dans index.html). Bouton FR | EN dans la barre du haut : change la langue
+  sur place (même écran, mêmes paramètres, même session). `/garage` sans langue, la racine et les anciens liens vont en français.
+- Version anglaise : le code et les données restent en français; le texte affiché est traduit à l'entrée dans la page par `i18n-en.js`
+  (correspondances exactes + gabarits). Pour un nouveau texte : `python3 i18n/extract.py index.html …`, ajouter la traduction dans
+  `i18n/en_*.json`, puis `python3 i18n/build.py`. En console : `I18N.missing` liste les textes affichés sans traduction.
+  Écrans Super Admin et notes internes (360inspek, Julia) : restent en français.
+- `vercel.json` : `/(en-ca|fr-ca)/garage/*` servi par ce projet (`.../api/*` → `/api/*`). `private, no-store` et `noindex` partout.
+- Témoins HttpOnly posés sur `/fr-ca/garage` et `/en-ca/garage` : `sc_acces` (mot de passe), `sc_vt` (cellulaire confirmé, 180 jours),
+  `sc_ak` (Super Admin). Le jeton du cellulaire et la clé Super Admin ne sont plus dans le stockage de la page.
+- Anciennes adresses : avec `GARAGE_REDIRECT=1`, `ai.shopicar.com/…` → 308 vers `https://www.shopicar.com/fr-ca/garage/…` (mêmes paramètres).
 
 ## Structure
 - `index.html` : toute l'app (HTML/CSS/JS, aucune compilation)

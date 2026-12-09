@@ -3,7 +3,7 @@
 // Le code ne revient jamais au navigateur : seulement { ok } à l'envoi et { ok, token } quand il est bon.
 const DB = 'https://djvaddbeeascwteetdeq.supabase.co/functions/v1/offer-dossier';
 const LEAD = 'https://mffgahqikvvqdhblfrfn.supabase.co/functions/v1/shopicar-lead';
-// Le jeton du cellulaire confirmé et la clé Super Admin vont dans des témoins HttpOnly (chemin /garage) :
+// Le jeton du cellulaire confirmé et la clé Super Admin vont dans des témoins HttpOnly (chemins /fr-ca/garage et /en-ca/garage) :
 // le navigateur reçoit seulement token: 'cookie' comme marqueur « connecté ».
 import { cookie, addCookie, VT_COOKIE, AK_COOKIE } from './_lib/cookies.js';
 import { adminKeyOk } from './_lib/market.js';

@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shopicar · Vendre mon auto</title>
-<link rel="icon" type="image/png" href="/garage/favicon.png">
-<link rel="apple-touch-icon" href="/garage/favicon.png">
+<link rel="icon" type="image/png" href="/fr-ca/garage/favicon.png">
+<link rel="apple-touch-icon" href="/fr-ca/garage/favicon.png">
+<script src="/fr-ca/garage/i18n-en.js"></script>
 <meta name="theme-color" content="#000000">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -31,6 +32,8 @@ h1,h2,h3{font-family:var(--f-display);font-weight:600;letter-spacing:-.025em;mar
 .top{background:#000;color:#fff;padding:calc(env(safe-area-inset-top) + 16px) 20px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .logo{display:block;height:22px;width:auto}
 .top .back{background:transparent;border:1px solid rgba(255,255,255,.2);color:#fff;width:36px;height:36px;border-radius:99px;font-size:20px}
+.top-r{display:flex;align-items:center;gap:10px}
+.lang-sw{color:#fff;text-decoration:none;font-size:13px;font-weight:600;letter-spacing:.04em;border:1px solid rgba(255,255,255,.25);border-radius:99px;padding:8px 11px;line-height:1}
 .pf-btn{background:transparent;border:1px solid rgba(255,255,255,.25);color:#fff;width:38px;height:38px;border-radius:99px;display:flex;align-items:center;justify-content:center;position:relative}
 .pf-btn.on:after{content:'';position:absolute;right:1px;bottom:1px;width:9px;height:9px;border-radius:99px;background:var(--acc);border:2px solid #000}
 .pill-top{font-size:12px;color:rgba(255,255,255,.7);border:1px solid rgba(255,255,255,.2);padding:5px 10px;border-radius:99px}
@@ -471,8 +474,54 @@ const SHOW_BREAKDOWN = true; // afficher wholesale − frais au client
    où l'équipe envoie les offres d'achat depuis la fiche du véhicule (api/lead.js → fonction « shopicar-lead »).
    Démo : ouvrir l'app avec ?demo=1 (?demo=0 pour revenir) simule des offres (+300, +400, +300, +500 $) sans rien envoyer à 360inspek. */
 /* Phase privée : démo ACTIVE PAR DÉFAUT sur www.shopicar.com/garage (et ai.shopicar.com) (?demo=0 la coupe sur l'appareil). À RETIRER (DEMO_DEFAULT_HOSTS = []) avant d'ouvrir au public. */
-/* L'app est servie sous www.shopicar.com/garage (proxy Vercel du site principal) : toutes les adresses passent par BASE. */
-const BASE = '/garage';
+/* L'app est servie sous www.shopicar.com/fr-ca/garage et /en-ca/garage (proxy Vercel du site principal).
+   La langue vient de l'adresse (conventions du site : en-ca / fr-ca); toutes les adresses passent par BASE. */
+const LANGS = ['fr-ca', 'en-ca'];
+let LANG = (/^\/(en-ca|fr-ca)\/garage(\/|$)/.exec(location.pathname)||[])[1] || 'fr-ca';
+let BASE = '/'+LANG+'/garage';
+const EN = () => LANG==='en-ca';
+const LOC = () => EN() ? 'en-CA' : 'fr-CA';
+/* ============ LANGUE : version anglaise ============
+   Le code et les données restent en français (valeurs envoyées au serveur et à 360inspek inchangées).
+   En anglais (/en-ca/garage), le texte affiché est traduit au moment où il entre dans la page, à partir du
+   dictionnaire i18n-en.js (correspondances exactes + gabarits avec des parties variables). Rien n'est traduit
+   dans les champs saisis par le client (input, textarea) ni sous [data-noi18n]. */
+const I18N = (()=>{
+  const D = window.I18N_EN || { exact:{}, rules:[] };
+  const norm = t => t.replace(/[\s  ]+/g,' ').trim();
+  const exact = new Map(Object.entries(D.exact).map(([k,v])=>[norm(k),v]));
+  const rules = (D.rules||[]).map(([re,out])=>[new RegExp('^'+re+'$'),out]);
+  const missing = new Set(); const done = new WeakMap();
+  // Montants et nombres venus du serveur au format français (« 12 500 $ », « 32 413 ») → format anglais
+  const num = g => { const t=norm(g); let m=/^(-?\d{1,3}(?:[ ,.]\d{3})*|\d+)\s?\$$/.exec(t); if(m) return g.replace(t,'$'+m[1].replace(/[ .]/g,',').replace(/^-?\d+$/,x=>(+x).toLocaleString('en-CA')));
+    m=/^\d{1,3}(?: \d{3})+$/.exec(t); return m ? g.replace(t,t.replace(/ /g,',')) : g; };
+  function core(t){ if(!/[A-Za-zÀ-ÿ]/.test(t)) return null; const v=exact.get(t); if(v!=null) return v;
+    for(const [re,out] of rules){ const m=re.exec(t); if(m) return out.replace(/\$(\d)/g,(_,i)=>{ const g=m[+i]||''; const x=core(norm(g)); return x==null?num(g):x; }); }
+    missing.add(t); return null; }
+  function tr(t){ if(!EN()||!t) return t; const n=norm(String(t)); if(!n) return t; const x=core(n); if(x==null) return t;
+    const m=/^(\s*)[\s\S]*?(\s*)$/.exec(t); return m[1]+x+m[2]; }
+  const SKIP = new Set(['SCRIPT','STYLE','TEXTAREA','NOSCRIPT']); const ATTRS = ['placeholder','aria-label','title','alt'];
+  const skipEl = el => !el || SKIP.has(el.tagName) || !!el.closest('[data-noi18n]');
+  function text(n){ if(done.get(n)===n.data || skipEl(n.parentElement)) return; const x=tr(n.data); if(x!==n.data) n.data=x; done.set(n,n.data); }
+  function attrs(el){ for(const a of ATTRS){ const v=el.getAttribute(a); if(v){ const x=tr(v); if(x!==v) el.setAttribute(a,x); } }
+    if(el.tagName==='INPUT' && (el.type==='button'||el.type==='submit') && el.value){ const x=tr(el.value); if(x!==el.value) el.value=x; } }
+  function walk(root){ if(!EN()||!root) return; if(root.nodeType===3){ text(root); return; } if(root.nodeType!==1||skipEl(root)) return;
+    attrs(root); root.querySelectorAll('*').forEach(el=>{ if(!skipEl(el)) attrs(el); });
+    const w=document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; while((n=w.nextNode())) text(n); }
+  new MutationObserver(ms=>{ if(!EN()) return; for(const m of ms){
+    if(m.type==='childList') m.addedNodes.forEach(walk); else if(m.type==='characterData') text(m.target); else if(m.type==='attributes') attrs(m.target); } })
+    .observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:ATTRS});
+  return { tr, walk, missing };
+})();
+const tr = t => I18N.tr(t);
+const TITLE_FR = document.title;
+function applyLang(){ document.documentElement.lang = EN() ? 'en-CA' : 'fr-CA'; document.title = tr(TITLE_FR); }
+/* Bouton FR | EN : change la langue sur place (même écran, mêmes paramètres, même session), sans recharger la page. */
+function setLang(l){ if(!LANGS.includes(l) || l===LANG) return; LANG=l; BASE='/'+l+'/garage';
+  const rest=location.pathname.replace(/^\/(en-ca|fr-ca)\/garage/,'')||'/';
+  try{ history.replaceState(history.state,'',BASE+rest+location.search+location.hash); }catch(e){}
+  applyLang(); const m=$('#modal'); if(m && !EN()) m.innerHTML=''; rerender(); if(EN()) I18N.walk(document.body); }
+const langBtn = () => `<a class="lang-sw" href="/${EN()?'fr-ca':'en-ca'}/garage/" data-act="lang" data-lang="${EN()?'fr-ca':'en-ca'}" hreflang="${EN()?'fr-CA':'en-CA'}" lang="${EN()?'fr':'en'}" data-noi18n aria-label="${EN()?'Version française':'English version'}">${EN()?'FR':'EN'}</a>`;
 const DEMO_DEFAULT_HOSTS = ['ai.shopicar.com', 'www.shopicar.com', 'shopicar.com', 'staging.shopicar.com'];
 // Provenance du visiteur (QR dynamique agent.shopicar.com/q/<code> → ?qr=<code>&utm_…) : premier contact gardé 30 jours sur l'appareil,
 // envoyé avec le dossier (lead.source) pour que la fiche 360inspek affiche le QR d'origine.
@@ -510,7 +559,7 @@ const DEMO_DONE_T = 38;
 /* ============ UTIL ============ */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const money = n => (Math.round(n)).toLocaleString('fr-CA') + ' $';
+const money = n => EN() ? '$'+(Math.round(n)).toLocaleString('en-CA') : (Math.round(n)).toLocaleString(LOC()) + ' $';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 function toast(t){ const d=document.createElement('div'); d.className='toast'; d.textContent=t; document.body.appendChild(d); setTimeout(()=>d.remove(),2600); }
 function parseJSON(t){ t=String(t).replace(/```(json)?/g,''); const end=t.lastIndexOf('}'); if(end<0) throw new Error('JSON introuvable');
@@ -751,7 +800,7 @@ function vTitle(v){ return [v.make,v.model,v.year].filter(Boolean).join(' '); } 
 const NONE_EXT='Aucun dommage', NONE_INT='Aucun dommage', NONE_LIGHT='Aucun voyant', NONE_TITLE='Rien à déclarer', NONE_MOD="Aucune, tout d'origine";
 const TX_SALE='Vente seulement', TX_TRADE='Échange (trade-in) contre une autre auto';
 const isTrade = a => (a||{}).transaction===TX_TRADE;
-const accidentNote = a => { const n=Number(String((a||{}).accidentMontant||'').replace(/\D/g,'')); return (a||{}).accidents==='Oui' ? `ACCIDENT déclaré : ${n?`dommages au Carfax de ${n.toLocaleString('fr-CA')} $ selon le client`:'montant des dommages non fourni'}.` : ''; };
+const accidentNote = a => { const n=Number(String((a||{}).accidentMontant||'').replace(/\D/g,'')); return (a||{}).accidents==='Oui' ? `ACCIDENT déclaré : ${n?`dommages au Carfax de ${n.toLocaleString(LOC())} $ selon le client`:'montant des dommages non fourni'}.` : ''; };
 const tradeNote = a => isTrade(a) ? `ÉCHANGE (trade-in) : le client recherche ${String((a||{}).recherche||'modèle non précisé').trim()}.` : ((a||{}).transaction ? 'Vente seulement (pas d\'échange).' : '');
 const STEPS=[
  {title:'Votre auto', qs:[
@@ -831,7 +880,7 @@ function render(){ try{ confPersist(); }catch(e){}
   else if(s==='profile') app.innerHTML=vProfile();
   renderTabs(); setTabsH(); bindInputs();
 }
-function topbar(title, back, right){ return `<div class="top">${back?`<button class="back" data-act="${back}" aria-label="Retour">‹</button>`:`<button class="logo-btn" data-act="tab-sell" aria-label="Accueil Shopicar · Vendre"><img class="logo" src="/garage/logo-blanc.png" alt="Shopicar"></button>`}${title?`<div style="font-weight:700">${esc(title)}</div>`:''}${right||'<span class="pill-top">Québec</span>'}</div>`; }
+function topbar(title, back, right){ return `<div class="top">${back?`<button class="back" data-act="${back}" aria-label="Retour">‹</button>`:`<button class="logo-btn" data-act="tab-sell" aria-label="Accueil Shopicar · Vendre"><img class="logo" src="${BASE}/logo-blanc.png" alt="Shopicar"></button>`}${title?`<div style="font-weight:700">${esc(title)}</div>`:''}<div class="top-r">${langBtn()}${right||'<span class="pill-top">Québec</span>'}</div></div>`; }
 const PROFILE_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>';
 const profileBtn = () => { const pv=PV.get(); const on=!!(pv&&pv.token); return `<button class="pf-btn${on?' on':''}" data-act="profile-open" aria-label="Mon profil">${PROFILE_ICON}</button>`; };
 
@@ -965,7 +1014,7 @@ const fastBonusEnd = c => (c.createdAt||0) + 24*3600000;
 const fastBonusLive = c => c.status==='estimation' && !c.prep && !c.refused && Date.now() < fastBonusEnd(c) && Date.now() < c.expiresAt;
 function bonusEnd(c){ return bonusStart(c) + 24*3600000; }
 function bonusLive(c){ return c.status==='offre' && Date.now() < bonusEnd(c) && Date.now() < c.expiresAt; }
-const amtHTML = n => `${Math.round(n).toLocaleString('fr-CA')}<sup>$</sup>`;
+const amtHTML = n => EN() ? `<sup>$</sup>${Math.round(n).toLocaleString('en-CA')}` : `${Math.round(n).toLocaleString(LOC())}<sup>$</sup>`;
 
 /* ---- détail du calcul ----
    Client : offre avant ajustements, ajustements d'état réellement appliqués, offre. Jamais la marge, la valeur wholesale ni les frais
@@ -973,7 +1022,7 @@ const amtHTML = n => `${Math.round(n).toLocaleString('fr-CA')}<sup>$</sup>`;
    Super Admin : détail interne complet (adminBreakdownHTML). */
 function clientDetailsHTML(c){ const val=c.valuation||{}; const amount=c.estimate||c.offer; const adj=Array.isArray(val.ajustements)&&val.base!=null?val.ajustements:null;
   const km=Number(String(c.answers.km||'').replace(/\D/g,''));
-  const factors=`<ul class="clean"><li><span>Les véhicules semblables au vôtre à vendre au Québec.</span></li><li><span>Votre année, votre version${km?` et votre kilométrage (${km.toLocaleString('fr-CA')} km)`:' et votre kilométrage'}.</span></li><li><span>${adj&&adj.length?'L\'état et l\'équipement que vous avez déclarés.':'L\'état que vous avez déclaré : aucun ajustement.'}</span></li></ul>`;
+  const factors=`<ul class="clean"><li><span>Les véhicules semblables au vôtre à vendre au Québec.</span></li><li><span>Votre année, votre version${km?` et votre kilométrage (${km.toLocaleString(LOC())} km)`:' et votre kilométrage'}.</span></li><li><span>${adj&&adj.length?'L\'état et l\'équipement que vous avez déclarés.':'L\'état que vous avez déclaré : aucun ajustement.'}</span></li></ul>`;
   return `<details class="card details"><summary><span>Voir les détails de mon offre</span><span class="chev" aria-hidden="true">›</span></summary>
     <h3>Comment votre offre initiale est calculée</h3>
     ${adj&&adj.length?`<div class="kv num">
@@ -1005,7 +1054,7 @@ function adminBreakdownHTML(c){ if(!IS_ADMIN) return ''; const v0=c.valuation||{
         <span class="k">Écart avec CBB</span><span class="v" style="color:${val.cbb.hors_limite?'var(--bad)':'inherit'}">${val.cbb.ecart_pct>0?'+':''}${val.cbb.ecart_pct} %${val.cbb.hors_limite?' (hors limite → Julia en direct)':''}</span>
         ${(val.cbb.options||[]).map(o=>`<span class="k">${esc(o.option)}${o.identifiee_par_niv?' (NIV)':' (déclarée)'}<br><span class="small">CBB ${o.montant_cbb>0?'+':''}${money(o.montant_cbb)}</span></span><span class="v">${o.applique>0?'+':''}${money(o.applique)}</span>`).join('')}</div></div>`:''}
     ${(val.comparables||[]).length?`<div class="card"><span class="stat info">Super Admin seulement</span><h3>Autos comparables à vendre au Québec</h3>
-      <div class="kv num">${val.comparables.map(x=>`<span class="k">${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener" style="color:var(--acc)">${esc(x.titre)}</a>`:esc(x.titre)}<br><span class="small">${Number(x.km||0).toLocaleString('fr-CA')} km · ${esc(x.ville||'')}${x.source?' · '+esc(x.source):''}${x.date?' · '+esc(x.date):''}${x.fiche==='active'?' · fiche active ✓':x.fiche==='non_verifiee'?' · fiche non vérifiable (site protégé)':''}${x.niveau?`<br>Version voisine${x.version?' ('+esc(x.version)+')':''} : ${x.niveau>0?'+':''}${x.niveau} niveau`:''}${x.ajuste&&x.ajuste!==x.prix?`<br>Ajusté (version, année, km) : ${money(x.ajuste)}`:''}</span></span><span class="v">${money(x.prix||0)}</span>`).join('')}</div>
+      <div class="kv num">${val.comparables.map(x=>`<span class="k">${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener" style="color:var(--acc)">${esc(x.titre)}</a>`:esc(x.titre)}<br><span class="small">${Number(x.km||0).toLocaleString(LOC())} km · ${esc(x.ville||'')}${x.source?' · '+esc(x.source):''}${x.date?' · '+esc(x.date):''}${x.fiche==='active'?' · fiche active ✓':x.fiche==='non_verifiee'?' · fiche non vérifiable (site protégé)':''}${x.niveau?`<br>Version voisine${x.version?' ('+esc(x.version)+')':''} : ${x.niveau>0?'+':''}${x.niveau} niveau`:''}${x.ajuste&&x.ajuste!==x.prix?`<br>Ajusté (version, année, km) : ${money(x.ajuste)}`:''}</span></span><span class="v">${money(x.prix||0)}</span>`).join('')}</div>
       <p class="muted small" style="margin:0">Annonces trouvées au moment du calcul. Le prix de détail inclut la marge du vendeur.</p></div>`:''}
     ${(val.facteurs||[]).length?`<div class="card"><span class="stat info">Super Admin seulement</span><h3>Ce qui a compté</h3><ul class="clean">${val.facteurs.map(f=>`<li><span>${esc(f)}</span></li>`).join('')}</ul></div>`:''}`; }
 
@@ -1147,7 +1196,7 @@ function vEstimate(){ const c=S.current; if(!c) return vGarage(); if(c.status===
       <div class="jl-pulse sm"><div class="julia-av">J</div></div>
       ${fast&&more?`<h2>Julia va travailler pour obtenir le prix que vous espérez</h2>
       <p>Combien aimeriez-vous obtenir pour votre auto? Ajoutez ensuite 6 photos et vos dommages : Julia cherche le meilleur prix pour vous.</p>
-      <div class="field" style="width:100%"><label for="wishIn">Prix souhaité</label><input id="wishIn" class="inp num" inputmode="numeric" placeholder="ex. ${Math.round((c.estimate*1.1)/500)*500} $" value="${c.wish?esc(Math.round(c.wish).toLocaleString('fr-CA')+' $'):''}"></div>
+      <div class="field" style="width:100%"><label for="wishIn">Prix souhaité</label><input id="wishIn" class="inp num" inputmode="numeric" placeholder="ex. ${Math.round((c.estimate*1.1)/500)*500} $" value="${c.wish?esc(Math.round(c.wish).toLocaleString(LOC())+' $'):''}"></div>
       <div class="field" style="width:100%"><label for="wishWhy">Pourquoi votre auto vaut-elle plus?</label><textarea id="wishWhy" class="inp" rows="3" style="font-family:inherit;resize:vertical" placeholder="ex. groupe Technologie, toit ouvrant, sièges chauffants, pneus d'hiver neufs, entretien chez le concessionnaire…">${esc(c.wishWhy||'')}</textarea><div class="muted small">Options, groupes (packages), équipements ou entretiens qu'on devrait connaître : Julia s'en sert pour défendre votre prix.</div></div>
       <div class="small" style="width:100%;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:12px;padding:12px 14px">⚠️ <b>Votre offre initiale de ${money(c.estimate)} ne sera plus garantie.</b> Les offres reçues peuvent être plus hautes ou plus basses.</div>
       <button class="btn more lite" style="width:100%" data-act="want-more-undo"><span class="mi">✓</span><span class="mt"><b>Finalement, l'offre initiale de ${money(c.estimate)} me convient</b><span>Complétez votre dossier : un conseiller le valide et vous confirme votre offre ferme</span></span><span class="mc">›</span></button>`
@@ -1272,7 +1321,7 @@ function vOffer(){ const c=S.current; if(!c) return vGarage(); const st=statusIn
     ${adminBreakdownHTML(c)}
     ${((c.valuation||{}).drapeaux||[]).length?`<div class="card"><h3>À valider par un acheteur</h3><ul class="clean warnl">${c.valuation.drapeaux.map(f=>`<li><span>${esc(f)}</span></li>`).join('')}</ul></div>`:''}
     <div class="card"><h3>Suivi du dossier</h3>${timeline(c)}</div>
-    <p class="muted small num" style="text-align:center;margin:0">NIV ${esc(c.vin)} · ${esc(c.answers.km)} km · ${nu&&c.offerAt?'offre':'offre'} du ${new Date(c.offerAt||c.createdAt).toLocaleDateString('fr-CA',{day:'numeric',month:'long'})}</p>
+    <p class="muted small num" style="text-align:center;margin:0">NIV ${esc(c.vin)} · ${esc(c.answers.km)} km · ${nu&&c.offerAt?'offre':'offre'} du ${new Date(c.offerAt||c.createdAt).toLocaleDateString(LOC(),{day:'numeric',month:'long'})}</p>
   </div>`; }
 
 function timeline(c){ const order=['offre','acceptee','planifiee','inspectee','payee']; const labels=[c.estimate?['Offre ferme reçue','Validée par Shopicar']:['Offre reçue','Calculée par l\'AI'],['Offre acceptée','Documents à téléverser'],['Cueillette planifiée','Chez vous ou chez un garage partenaire'],['Inspection de 15 min à 20 min','Confirmation de l\'état'],['Payé','Virement le jour même']];
@@ -1296,7 +1345,7 @@ function pickupOk(c){ const pk=c.pickup||{}; const isDrop=pk.lieu===PK_DROP; con
 function pickupFormHTML(c){ const pk=c.pickup||{}; const isDrop=pk.lieu===PK_DROP; const dr=isDrop?dropState(c):null;
   const days=[]; for(let i=1;days.length<6;i++){ const d=new Date(Date.now()+i*86400000); if(d.getDay()===0) continue; days.push(d); }
   const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-  const dayLbl=d=>{ const w=d.toLocaleDateString('fr-CA',{weekday:'short'}).replace('.',''); return `<small>${w}</small><b>${d.getDate()}</b><small>${d.toLocaleDateString('fr-CA',{month:'short'}).replace('.','')}</small>`; };
+  const dayLbl=d=>{ const w=d.toLocaleDateString(LOC(),{weekday:'short'}).replace('.',''); return `<small>${w}</small><b>${d.getDate()}</b><small>${d.toLocaleDateString(LOC(),{month:'short'}).replace('.','')}</small>`; };
   const sec=(t,body)=>`<div class="stp-q"><span class="ql">${t}</span>${body}</div>`;
   return `${sec('Où?',`<div class="chips">${[['À mon adresse','On vient chez moi'],[PK_DROP,'Je dépose mon auto chez un agent']].map(([o,l])=>`<button class="chip ${pk.lieu===o?'on':''}" data-act="pk" data-k="lieu" data-v="${esc(o)}">${l}</button>`).join('')}</div>
       ${pk.lieu==='À mon adresse'?`<input id="pkadr" class="inp" style="margin-top:10px" data-pk="adresse" value="${esc(pk.adresse||'')}" placeholder="Numéro, rue, ville">`:''}
@@ -1305,7 +1354,7 @@ function pickupFormHTML(c){ const pk=c.pickup||{}; const isDrop=pk.lieu===PK_DRO
       ${sec('À quelle heure?',`<div class="chips">${['8 h à 12 h','12 h à 16 h','16 h à 20 h'].map(o=>`<button class="chip ${pk.slot===o?'on':''}" data-act="pk" data-k="slot" data-v="${o}">${o}</button>`).join('')}</div>`)}`; }
 function pickupLabel(c){ const pk=c.pickup||{}; const w=pickupWhen(c); if(!w) return ''; return `${w.label}, ${pk.slot} · ${pk.lieu===PK_DROP?'dépôt chez ':''}${pickupWhere(c)}`; }
 function pickupApi(c){ const pk=c.pickup||{};
-  return { confirmation: hasConf(c)?confNo(c):undefined, when:`${new Date(pk.date+'T12:00:00').toLocaleDateString('fr-CA',{weekday:'long',day:'numeric',month:'long'})}, ${pk.slot}`,
+  return { confirmation: hasConf(c)?confNo(c):undefined, when:`${new Date(pk.date+'T12:00:00').toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'})}, ${pk.slot}`,
     where: pk.lieu==='À mon adresse'?pk.adresse:pk.agent?`Dépôt chez ${pk.agent.nom}, ${pk.agent.adresse}, ${pk.agent.ville}`:'Dépôt chez un agent Shopicar (à confirmer)' }; }
 /* Parcours rapide : le rendez-vous choisi avant la validation est encore à venir → l'acceptation le confirme directement. */
 const prepReady = c => (c.search||{}).intent==='initial' && !!c.prepSentAt && pickupOk(c) && (c.pickup||{}).date > todayIso();
@@ -1351,7 +1400,7 @@ function vCancelled(c){ const cr=c.cancelRequest||{};
   return `${topbar('Transaction annulée','tab-garage')}
   <div class="wrap">${vehHead(c)}
     <div class="card"><span class="stat bad">Transaction annulée</span><h2 style="margin:8px 0 4px">Votre transaction est annulée</h2>
-      <p class="muted" style="margin:0">Annulation confirmée par Shopicar${cr.decidedAt?` le ${new Date(cr.decidedAt).toLocaleDateString('fr-CA',{day:'numeric',month:'long'})}`:''}.</p>${confHTML(c)}</div>
+      <p class="muted" style="margin:0">Annulation confirmée par Shopicar${cr.decidedAt?` le ${new Date(cr.decidedAt).toLocaleDateString(LOC(),{day:'numeric',month:'long'})}`:''}.</p>${confHTML(c)}</div>
     <button class="btn pri big" data-act="start">Obtenir une nouvelle offre</button>
     <button class="btn sec" data-act="tab-garage">Retour à mon garage</button>
   </div>`; }
@@ -1376,7 +1425,7 @@ function vAccept(){ const c=S.current; const pk=c.pickup||{}; const fin=c.answer
   const head=(n,ok,t,sub)=>`<div class="stp-h"><span class="stp-n ${ok?'ok':''}">${ok?'✓':n}</span><div style="flex:1"><h2>${t}</h2><p class="small muted" style="margin:2px 0 0">${sub}</p></div><span class="stp-s ${ok?'ok':''}">${ok?'Complété':'À faire'}</span></div>`;
   return `${topbar('Prochaines étapes','open-offer')}
   <div class="wrap">
-    <div class="offer"><span class="lbl">Offre acceptée</span><div class="amt num">${Math.round(c.finalOffer||c.offer).toLocaleString('fr-CA')}<sup>$</sup></div>
+    <div class="offer"><span class="lbl">Offre acceptée</span><div class="amt num">${amtHTML(c.finalOffer||c.offer)}</div>
       ${fin?`<div class="small" style="color:#d4d4d4">On rembourse ${esc(c.answers.preteur||'votre prêteur')} (environ ${money(Number(String(c.answers.solde).replace(/\D/g,''))||0)}). Vous recevez la différence.</div>`:''}</div>
     <div><h2 style="font-size:22px">Plus que 2 étapes pour être payé</h2>
       <div class="stp-prog"><i style="width:${done*50}%"></i></div><p class="small muted" style="margin:6px 0 0">${done}/2 complétées · ça prend environ 2 minutes</p></div>
@@ -1429,7 +1478,7 @@ function cancelBoxHTML(c){
   if(c.status==='annulee') return '';
   if(cancelPending(c)) return `<div class="cancel-pend" role="status"><b>Demande d'annulation envoyée</b><p>Un acheteur Shopicar doit confirmer l'annulation. Il vous contactera sous peu. D'ici là, votre dossier reste actif.</p><button class="lnk" data-act="cancel-withdraw" style="margin-top:8px;padding:0;font-size:13.5px;color:#525252;text-decoration:underline;background:none;border:0;cursor:pointer">Retirer ma demande d'annulation</button></div>`;
   const cr=c.cancelRequest||{};
-  if(cr.status==='rejected' && !S.cancelAgain) return `<div class="cancel-pend" role="status" style="background:var(--soft);border-color:#e5e5e5"><b>Demande d'annulation traitée</b><p>Un acheteur Shopicar a examiné votre demande${cr.decidedAt?` le ${new Date(cr.decidedAt).toLocaleDateString('fr-CA',{day:'numeric',month:'long'})}`:''} : votre transaction se poursuit.</p><button class="lnk" data-act="cancel-ask" style="margin-top:8px;padding:0;font-size:13.5px;color:#525252;text-decoration:underline;background:none;border:0;cursor:pointer">Faire une nouvelle demande</button></div>`;
+  if(cr.status==='rejected' && !S.cancelAgain) return `<div class="cancel-pend" role="status" style="background:var(--soft);border-color:#e5e5e5"><b>Demande d'annulation traitée</b><p>Un acheteur Shopicar a examiné votre demande${cr.decidedAt?` le ${new Date(cr.decidedAt).toLocaleDateString(LOC(),{day:'numeric',month:'long'})}`:''} : votre transaction se poursuit.</p><button class="lnk" data-act="cancel-ask" style="margin-top:8px;padding:0;font-size:13.5px;color:#525252;text-decoration:underline;background:none;border:0;cursor:pointer">Faire une nouvelle demande</button></div>`;
   return `<div class="cancel-box"><p>Vous avez changé d'avis?<br>Vous ne souhaitez plus vendre votre véhicule à Shopicar?</p><button class="lnk" data-act="cancel-ask">Demander une annulation</button></div>`; }
 function openCancelModal(){ S.cancelWhy=S.cancelWhy||'';
   $('#modal').innerHTML=`<div class="sheet-bg" data-act="close"><div class="sheet"><div class="hd"><h2>Demander une annulation</h2><button class="x" data-act="close" aria-label="Fermer">×</button></div>
@@ -1448,7 +1497,7 @@ const confHTML = (c, dark) => hasConf(c) ? `<div class="conf-no ${dark?'dk':''}"
 function pickupWhen(c){ const pk=c.pickup||{}; if(!pk.date) return null;
   const m=String(pk.slot||'').match(/(\d{1,2})\s*h\s*à\s*(\d{1,2})/); const h1=m?+m[1]:9, h2=m?+m[2]:h1+1;
   const d=pk.date.replace(/-/g,''); const t=h=>String(h).padStart(2,'0')+'0000';
-  return {start:`${d}T${t(h1)}`, end:`${d}T${t(h2)}`, label:new Date(pk.date+'T12:00:00').toLocaleDateString('fr-CA',{weekday:'long',day:'numeric',month:'long'})}; }
+  return {start:`${d}T${t(h1)}`, end:`${d}T${t(h2)}`, label:new Date(pk.date+'T12:00:00').toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'})}; }
 function pickupWhere(c){ const pk=c.pickup||{}; if(pk.lieu==='À mon adresse') return pk.adresse||'';
   return pk.agent ? (pk.agent.demo ? `${pk.agent.nom}, ${pk.agent.ville}` : `${pk.agent.nom}, ${agentAddr(pk.agent)}`) : 'Agent Shopicar (adresse à confirmer)'; }
 function pickupEvent(c){ const w=pickupWhen(c); if(!w) return null; const drop=(c.pickup||{}).lieu===PK_DROP; const a=(c.pickup||{}).agent;
@@ -1479,7 +1528,7 @@ function garageCard(c){ const st=statusInfo(c); const noArch=!c.archived && hasC
   return `<div class="swipe" ${noArch?'':`data-sw="${c.id}"`}>
     ${noArch?'':`<div class="swipe-act ${c.archived?'un':''}"><button data-act="${c.archived?'unarchive':'archive-ask'}" data-id="${c.id}"><span style="font-size:20px">${c.archived?'↩':'🗄'}</span>${c.archived?'Désarchiver':'Archiver'}</button></div>`}
     <div class="card gcar ${c.archived?'arch':''}" data-act="open" data-id="${c.id}" role="button" tabindex="0">
-      <div class="veh">${carThumb(c)}<div style="flex:1;min-width:0"><div class="t">${esc(vTitle(c.vehicle))}</div><div class="muted small">${esc(c.vehicle.trim||'')}</div><div class="muted small num">${Number(String(c.answers.km).replace(/\D/g,'')).toLocaleString('fr-CA')} km</div></div></div>
+      <div class="veh">${carThumb(c)}<div style="flex:1;min-width:0"><div class="t">${esc(vTitle(c.vehicle))}</div><div class="muted small">${esc(c.vehicle.trim||'')}</div><div class="muted small num">${Number(String(c.answers.km).replace(/\D/g,'')).toLocaleString(LOC())} km</div></div></div>
       <div class="bot"><span style="display:flex;gap:12px;align-items:center"><span class="stat ${st.cls}">${c.archived?'Archivée':st.txt}</span>${noArch?'':`<button class="lnk arch-lnk" data-act="${c.archived?'unarchive':'archive-ask'}" data-id="${c.id}">${c.archived?'Désarchiver':'Archiver'}</button>`}</span><span class="amt num">${money(c.finalOffer||(c.status==='estimation'&&c.initialAcceptedAt?c.estimate+(c.initialBonus||0):c.status==='recherche'?(bestOffer(c)||{}).amount||c.estimate:c.offer))}</span></div>
       ${!c.archived&&c.status==='estimation'&&c.initialAcceptedAt&&!c.wantMore&&!cancelPending(c)?`<button class="btn pri g-todo" data-act="open" data-id="${c.id}">Compléter mon dossier →</button>`:''}
       ${!c.archived&&hasConf(c)?`<div class="muted small">N° de confirmation <b class="num" style="color:var(--ink,#0a0a0a)">${confNo(c)}</b></div>`:''}
@@ -1548,7 +1597,7 @@ function vAdminCancels(){ const st={pending:'En attente',confirmed:'Annulation c
     ${list.map(x=>{ const r=x.request||{}; return `<div class="ca-row"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><b>${esc(x.vehicle)} ${esc(x.trim||'')}</b><span class="stat ${r.status==='pending'?'warn':r.status==='confirmed'?'bad':'info'}">${st[r.status]||esc(r.status||'')}</span></div>
       <div class="small">${esc(x.prenom||'')} ${x.phone?`· <a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>`:''} ${x.confNo?`· <b class="num">${esc(x.confNo)}</b>`:''} ${x.demo?'· démo':''}</div>
       <div class="small">Offre : <b class="num">${money(x.amount||0)}</b> · statut : ${esc(x.status||'')}</div>
-      <div class="small muted">Demandée le ${r.at?new Date(r.at).toLocaleString('fr-CA'):'—'}${r.reason?` · ${esc(r.reason)}`:''}${r.note?`<br>« ${esc(r.note)} »`:''}</div>
+      <div class="small muted">Demandée le ${r.at?new Date(r.at).toLocaleString(LOC()):'—'}${r.reason?` · ${esc(r.reason)}`:''}${r.note?`<br>« ${esc(r.note)} »`:''}</div>
       ${r.status==='pending'?`<div class="row"><button class="btn pri" data-act="ca-decide" data-id="${esc(x.id)}" data-v="confirm">Confirmer l'annulation</button><button class="btn sec" data-act="ca-decide" data-id="${esc(x.id)}" data-v="reject">Refuser (garder la transaction)</button></div>`:''}</div>`; }).join('')}
     <button class="btn ghost" data-act="admin-cancels">Actualiser</button>
   </div>`; }
@@ -1565,7 +1614,7 @@ function readSettingsForm(){ const v=id=>($('#'+id)||{}).value, c=id=>!!($('#'+i
     ...Object.fromEntries(PRICE_FIELDS.map(k=>[k, v('pf_'+k)])) }; }
 const PRICE_FIELDS=['feeMin','feeMax','feeLowAt','feeHighAt','spreadMin','spreadForte','spreadNormale','spreadFaible','spreadRecentForte','spreadRecentNormale','spreadRecentFaible','carfaxPct','carfaxCapPct','vgaPct','fewCompsN','fewCompsPts','spreadModelTxt','spreadPriceTxt','cbbOptPct','cbbOptMin','cbbGuardPct','condExcellentPct','condTresBonPct','condPassablePct','condPassableMin','condMauvaisPct','condMauvaisMin','luxMarginMin'];
 function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().getFullYear();
-  const numF=(id,label,val,def,hint)=>`<div class="field"><label for="${id}">${label}</label><input id="${id}" class="inp num" inputmode="numeric" value="${esc(String(val))}"><div class="muted small">${hint||''}${def!==undefined?` Par défaut : ${esc(Number(def).toLocaleString('fr-CA'))}.`:''}</div></div>`;
+  const numF=(id,label,val,def,hint)=>`<div class="field"><label for="${id}">${label}</label><input id="${id}" class="inp num" inputmode="numeric" value="${esc(String(val))}"><div class="muted small">${hint||''}${def!==undefined?` Par défaut : ${esc(Number(def).toLocaleString(LOC()))}.`:''}</div></div>`;
   const tog=(id,label,on,hint)=>`<label class="small" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="${id}" ${on?'checked':''} style="margin-top:3px;width:18px;height:18px"><span><b>${label}</b>${hint?`<br><span class="muted">${hint}</span>`:''}</span></label>`;
   return `${topbar('Réglages Super Admin','tab-garage')}
   <div class="wrap">
@@ -1589,7 +1638,7 @@ function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().
       <h3 style="margin-top:6px">Frais Shopicar (ta marge)</h3>
       <div class="row">${numF('pf_feeMin','Frais minimum ($)',d.feeMin,D.feeMin)}${numF('pf_feeMax','Frais maximum ($)',d.feeMax,D.feeMax)}</div>
       <div class="row">${numF('pf_feeLowAt','Minimum jusqu\'à un wholesale de ($)',d.feeLowAt,D.feeLowAt)}${numF('pf_feeHighAt','Maximum dès un wholesale de ($)',d.feeHighAt,D.feeHighAt)}</div>
-      <p class="muted small" style="margin:0">Entre les deux, les frais montent en ligne droite, arrondis à 50 $. Exemple avec ces valeurs : wholesale de ${Number(Math.round((+d.feeLowAt+ +d.feeHighAt)/2)).toLocaleString('fr-CA')} $ → frais de ${Math.round((+d.feeMin+ +d.feeMax)/2/50)*50} $.</p>
+      <p class="muted small" style="margin:0">Entre les deux, les frais montent en ligne droite, arrondis à 50 $. Exemple avec ces valeurs : wholesale de ${Number(Math.round((+d.feeLowAt+ +d.feeHighAt)/2)).toLocaleString(LOC())} $ → frais de ${Math.round((+d.feeMin+ +d.feeMax)/2/50)*50} $.</p>
       <h3 style="margin-top:10px">Écart détail → wholesale (%)</h3>
       <p class="muted small" style="margin:0">Ce qu'on enlève au prix de détail des comparables pour estimer ce qu'un acheteur paie (remise en état, profit du concessionnaire). Selon la demande pour le modèle. +2 points dès 8 ans et dès 200 000 km. Ne s'applique pas quand il y a assez d'offres réelles du réseau.</p>
       <div class="row">${numF('pf_spreadForte','Demande forte',d.spreadForte,D.spreadForte)}${numF('pf_spreadNormale','Normale',d.spreadNormale,D.spreadNormale)}${numF('pf_spreadFaible','Faible',d.spreadFaible,D.spreadFaible)}</div>
@@ -1621,7 +1670,7 @@ function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().
       <div class="row">${numF('pf_condPassablePct','Passable : % enlevé',d.condPassablePct,D.condPassablePct)}${numF('pf_condPassableMin','Passable : minimum ($)',d.condPassableMin,D.condPassableMin)}</div>
       <div class="row">${numF('pf_condMauvaisPct','Mauvais : % enlevé',d.condMauvaisPct,D.condMauvaisPct)}${numF('pf_condMauvaisMin','Mauvais : minimum ($)',d.condMauvaisMin,D.condMauvaisMin)}</div>
       <h3 style="margin-top:10px">Titre reconstruit (VGA)</h3>
-      ${numF('pf_vgaPct','% enlevé de la valeur wholesale',d.vgaPct,D.vgaPct,`Quand le client coche « Reconstruit / VGA ». Ex. 10 000 $ → ${Math.round((+d.vgaPct||0)*100).toLocaleString('fr-CA')} $ enlevés.`)}
+      ${numF('pf_vgaPct','% enlevé de la valeur wholesale',d.vgaPct,D.vgaPct,`Quand le client coche « Reconstruit / VGA ». Ex. 10 000 $ → ${Math.round((+d.vgaPct||0)*100).toLocaleString(LOC())} $ enlevés.`)}
       <h3 style="margin-top:10px">Canadian Black Book (options)</h3>
       <p class="muted small" style="margin:0">Nos comparables restent la base du prix. CBB ajuste selon les options de l'auto (identifiées par le NIV ou confirmées par le client) et sert de garde-fou.</p>
       <div class="row">${numF('pf_cbbOptPct','% du montant CBB appliqué par option',d.cbbOptPct,D.cbbOptPct,'Les comparables de la même version ont déjà, en moyenne, une partie de ces options.')}${numF('pf_cbbOptMin','Options à confirmer dès ($)',d.cbbOptMin,D.cbbOptMin,'Les options de moindre valeur ne sont pas demandées au client.')}</div>
@@ -1661,7 +1710,7 @@ function renderTabs(){ const t=['garage','settings','profile'].includes(S.screen
 /* ============ BIND ============ */
 function bindInputs(){
   const ww=$('#wishWhy'); if(ww&&S.current){ ww.addEventListener('input',()=>{ S.current.wishWhy=ww.value.slice(0,800); }); ww.addEventListener('change',()=>Store.save(S.current)); }
-  const wi=$('#wishIn'); if(wi&&S.current){ wi.addEventListener('change',()=>{ const n=Number(String(wi.value).replace(/[^\d]/g,'')); S.current.wish=n>=500?n:null; wi.value=S.current.wish?Math.round(S.current.wish).toLocaleString('fr-CA')+' $':''; Store.save(S.current); }); }
+  const wi=$('#wishIn'); if(wi&&S.current){ wi.addEventListener('change',()=>{ const n=Number(String(wi.value).replace(/[^\d]/g,'')); S.current.wish=n>=500?n:null; wi.value=S.current.wish?Math.round(S.current.wish).toLocaleString(LOC())+' $':''; Store.save(S.current); }); }
   const vin=$('#vin'); if(vin){ vin.addEventListener('input',()=>{ const n=normVin(vin.value).slice(0,17); S.draft.vin=n; if(vin.value!==n) vin.value=n;
       const ok=n.length===17&&vinCheck(n); const h=$('#vinHint'); h.textContent= n.length===0?'17 caractères': n.length<17?`${n.length}/17`: ok?'NIV valide':'Vérifiez le NIV : un caractère semble erroné';
       h.style.color= ok?'var(--ok)': n.length===17?'var(--bad)':'var(--muted)'; $('#vinGo').disabled = n.length!==17; }); }
@@ -1707,6 +1756,7 @@ document.addEventListener('click', async e=>{
   else if(a==='otp-check'){ otpCheck(); }
   else if(a==='login'){ openLogin(); }
   else if(a==='login-send'){ const v=($('#loginCell')||{}).value||''; OTP.cellDraft=v; const p=phoneE164(v); if(!p){ OTP.err='Entrez un numéro de cellulaire à 10 chiffres.'; renderOtp(); return; } OTP.phone=p; OTP.err=''; otpSend(false); }
+  else if(a==='lang'){ e.preventDefault(); setLang(el.dataset.lang); }
   else if(a==='logout'){ logout(); }
   else if(a==='profile-open'){ go('profile'); }
   else if(a==='archive'||a==='unarchive'){ $('#modal').innerHTML=''; SW.open=null; const c=S.cars.find(x=>x.id===el.dataset.id); if(c){ c.archived = a==='archive'; c.archivedAt=Date.now(); await Store.save(c); Cloud.flush(c); toast(c.archived?'Auto archivée.':'Auto remise dans votre garage.'); rerender(); } }
@@ -1910,7 +1960,7 @@ Réponds UNIQUEMENT en JSON, en français pour les champs descriptifs :
 /* ============ ÉVALUATION AI ============ */
 function answersText(a){ const L=[]; const add=(k,v)=>{ if(v!==undefined&&v!==''&&!(Array.isArray(v)&&!v.length)) L.push(`- ${k} : ${Array.isArray(v)?v.join(', '):v}`); };
   add('Kilométrage',a.km+' km'); add('Code postal',a.postal); add('Couleur',a.couleur); add('Transmission',a.transmission); add('Propriété',a.propriete); add('Financement',a.finance); if(a.finance!=='Payée au complet') add('Solde du prêt',a.solde+' $');
-  add('État général',a.condition); add('Extérieur',a.ext); add('Rouille',a.rouille); add('Intérieur',a.int); add('Odeur',a.odeur); add('Voyants / mécanique',a.voyants); add('Roulable',a.roulable); add('Accidents / réclamations',a.accidents); if(a.accidents==='Oui'&&String(a.accidentMontant||'').replace(/\D/g,'')) add('Montant des dommages au Carfax',Number(String(a.accidentMontant).replace(/\D/g,'')).toLocaleString('fr-CA')+' $');
+  add('État général',a.condition); add('Extérieur',a.ext); add('Rouille',a.rouille); add('Intérieur',a.int); add('Odeur',a.odeur); add('Voyants / mécanique',a.voyants); add('Roulable',a.roulable); add('Accidents / réclamations',a.accidents); if(a.accidents==='Oui'&&String(a.accidentMontant||'').replace(/\D/g,'')) add('Montant des dommages au Carfax',Number(String(a.accidentMontant).replace(/\D/g,'')).toLocaleString(LOC())+' $');
   add('Équipement identifié par le NIV',a.equipementNiv); add('Options déclarées (à vérifier en photos)',a.equipement); add('Titre / historique',a.titre); add('Clés',a.cles); add('Pneus inclus',a.pneus); add('Âge des pneus installés',a.pneusAge); add('Jantes',a.mags); add('Modifications',a.modifs); add('Intention de vente',a.quand); return L.join('\n'); }
 
 let loadTimer=null;
@@ -2098,7 +2148,7 @@ function animateRise(c, prevAmt){ const b=bestOffer(c); if(!b) return; const car
   } else { $('#liveLadder').innerHTML=ladderHTML(c); }
 }
 function notifyRise(c){ try{ if(c.search.notify && 'Notification' in window && Notification.permission==='granted'){
-  const n=new Notification('Shopicar', { body:'Bonne nouvelle! Votre prix Shopicar vient d\'augmenter. Découvrez votre nouvelle offre!', icon:BASE+'/favicon.png', tag:'sc-'+c.id });
+  const n=new Notification('Shopicar', { body:tr('Bonne nouvelle! Votre prix Shopicar vient d\'augmenter. Découvrez votre nouvelle offre!'), icon:BASE+'/favicon.png', tag:'sc-'+c.id });
   n.onclick=()=>{ window.focus(); S.current=c; go(screenFor(c)); n.close(); }; } }catch(e){} }
 async function askNotify(c){ if(!('Notification' in window)){ toast('Votre navigateur ne permet pas les notifications.'); return; }
   const p = Notification.permission==='granted' ? 'granted' : await Notification.requestPermission();
@@ -2126,7 +2176,7 @@ function renderRdv(){ const appel=RD.type==='appel'; const today=localIso(new Da
   <div class="q"><span class="ql">Heure</span><div class="chips">${slots.map(s=>s===RDV_NOW?`<button class="chip ${RD.slot===s?'on':''}" data-act="rdv-slot" data-v="${s}" style="${RD.slot===s?'':'border-color:var(--acc);color:var(--acc);'}font-weight:700">⚡ ${s.toUpperCase()}</button>`:`<button class="chip ${RD.slot===s?'on':''}" data-act="rdv-slot" data-v="${s}">${s}</button>`).join('')}</div></div>
   <button class="btn pri" data-act="rdv-save" ${RD.date&&RD.slot?'':'disabled'}>Confirmer</button></div></div></div>`;
   $('#rdd').addEventListener('input',e=>{ RD.date=e.target.value; if(RD.slot===RDV_NOW&&RD.date!==localIso(new Date())) RD.slot=''; renderRdv(); }); }
-async function saveRdv(){ const c=S.current; const dt=new Date(RD.date+'T12:00:00'); const label=RD.slot===RDV_NOW?'Immédiatement (aujourd\'hui, dès que possible)':dt.toLocaleDateString('fr-CA',{weekday:'long',day:'numeric',month:'long'})+' à '+RD.slot;
+async function saveRdv(){ const c=S.current; const dt=new Date(RD.date+'T12:00:00'); const label=RD.slot===RDV_NOW?'Immédiatement (aujourd\'hui, dès que possible)':dt.toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'})+' à '+RD.slot;
   if(c.estimate && !DEMO_OFFERS){ const b=$('[data-act="rdv-save"]'); if(b){ b.disabled=true; b.innerHTML='<span class="spin"></span> Envoi…'; }
     try{ const tok=await ensureLead(c); await leadApi({action:RD.type==='appel'?'callback':'rdv', token:tok, when:label}); }
     catch(e){ toast('Envoi impossible pour l\'instant. Réessayez.'); renderRdv(); return; } }
@@ -2153,8 +2203,8 @@ function juliaContext(){ const c=S.current; if(!c) return 'Le client n\'a pas en
 function juliaContext0(c){
   if(c.estimate && ['estimation','recherche'].includes(c.status)){ const b=bestOffer(c);
     return `Dossier du client : ${vTitle(c.vehicle)} ${c.vehicle.trim||''}, ${c.answers.km} km, NIV ${c.vin}, ${(c.photos||[]).length} photo(s). Offre initiale Shopicar : ${money(c.estimate)} (offre initiale conditionnelle suite à la réception des photos et dommages; pas une offre garantie, le prix final peut être plus haut ou plus bas). ${c.status==='recherche'?(b?`Shopicar cherche le meilleur prix; meilleure offre validée jusqu'ici : ${money(b.amount)}.`:'Shopicar cherche le meilleur prix; aucune offre validée pour l\'instant.'):'Le client n\'a pas encore lancé la recherche du meilleur prix (bouton « Obtenir mon meilleur prix Shopicar »). Encourage-le à ajouter des photos (avant, arrière, côtés, tableau de bord, dommages) s\'il n\'en a pas.'} Ne donne jamais d'autre montant que ceux-ci.`; }
-  if(c.estimate) return `Dossier du client : ${vTitle(c.vehicle)} ${c.vehicle.trim||''}, ${c.answers.km} km, NIV ${c.vin}. Offre initiale : ${money(c.estimate)}. Meilleure offre Shopicar (offre ferme) : ${money(c.finalOffer||c.offer)} (statut : ${statusInfo(c).txt}), valide jusqu'au ${new Date(c.expiresAt).toLocaleString('fr-CA')}.${bonusLive(c)?` Bonus de ${money(BONUS_24H)} si le client accepte avant le ${new Date(bonusEnd(c)).toLocaleString('fr-CA')} (24 h après l'offre officielle).`:''} Pour accepter : bouton « Accepter mon offre et prendre rendez-vous »; pour un humain : « Parler à un conseiller Shopicar ».`;
-  return `Dossier du client : ${vTitle(c.vehicle)} ${c.vehicle.trim||''}, ${c.answers.km} km, NIV ${c.vin}. Offre Shopicar : ${money(c.finalOffer||c.offer)} (statut : ${statusInfo(c).txt}), valide jusqu'au ${new Date(c.expiresAt).toLocaleString('fr-CA')}. Calcul : wholesale ${money(c.valuation.wholesale_final)} moins frais Shopicar ${money(c.fee||FEE)}. Bonus de ${money(BONUS_24H)} si acceptée dans les 24 h suivant l'offre.`; }
+  if(c.estimate) return `Dossier du client : ${vTitle(c.vehicle)} ${c.vehicle.trim||''}, ${c.answers.km} km, NIV ${c.vin}. Offre initiale : ${money(c.estimate)}. Meilleure offre Shopicar (offre ferme) : ${money(c.finalOffer||c.offer)} (statut : ${statusInfo(c).txt}), valide jusqu'au ${new Date(c.expiresAt).toLocaleString(LOC())}.${bonusLive(c)?` Bonus de ${money(BONUS_24H)} si le client accepte avant le ${new Date(bonusEnd(c)).toLocaleString(LOC())} (24 h après l'offre officielle).`:''} Pour accepter : bouton « Accepter mon offre et prendre rendez-vous »; pour un humain : « Parler à un conseiller Shopicar ».`;
+  return `Dossier du client : ${vTitle(c.vehicle)} ${c.vehicle.trim||''}, ${c.answers.km} km, NIV ${c.vin}. Offre Shopicar : ${money(c.finalOffer||c.offer)} (statut : ${statusInfo(c).txt}), valide jusqu'au ${new Date(c.expiresAt).toLocaleString(LOC())}. Calcul : wholesale ${money(c.valuation.wholesale_final)} moins frais Shopicar ${money(c.fee||FEE)}. Bonus de ${money(BONUS_24H)} si acceptée dans les 24 h suivant l'offre.`; }
 function openJulia(prefill){ if(!S.chat.length) S.chat.push({role:'assistant',content:`Bonjour${S.current&&S.current.answers.prenom?' '+S.current.answers.prenom:''} ! Moi c'est Julia de Shopicar. Je peux vous aider avec votre offre, vos documents ou votre cueillette. Qu'est-ce que je peux faire pour vous ?`});
   renderJulia(); if(prefill){ $('#jin').value=prefill; sendJulia(); } }
 function renderJulia(typing){ $('#modal').innerHTML=`<div class="sheet-bg" data-act="close"><div class="sheet" style="height:86%">
@@ -2166,7 +2216,7 @@ let jBusy=false;
 async function sendJulia(){ const inp=$('#jin'); const t=(inp&&inp.value||'').trim(); if(!t||jBusy) return; S.chat.push({role:'user',content:t}); jBusy=true; renderJulia(true);
   const sys=`Tu es Julia, conseillère de Shopicar, entreprise québécoise qui achète les véhicules des particuliers. Tu écris comme par texto : 1 à 3 phrases, chaleureuse, français québécois neutre, vouvoiement (toujours « vous », jamais « tu »), pas d'emoji en excès.
 Règles : ${!(S.current&&!S.current.estimate)?'l\'offre est basée sur les données du marché (véhicules semblables à vendre au Québec) et les caractéristiques du véhicule; ne parle jamais de marge, de valeur wholesale, de frais internes ni du modèle d\'affaires de Shopicar; ensuite Shopicar cherche le meilleur prix et seules les offres validées par Shopicar comptent. Ce n\'est pas une enchère et tu ne nommes jamais d\'acheteur ou de concessionnaire;':'l\'offre est ferme et sans négociation, basée sur la valeur wholesale moins le frais Shopicar ('+money(FEE_MIN)+' à '+money(FEE_MAX)+' selon la valeur, montant exact dans le dossier);'} ne change jamais un montant et ne promets rien hors des conditions (Carfax conforme, état confirmé par inspection de 15 à 20 min, aucune dette non déclarée au RDPRM). Si le client veut discuter du prix ou parler à quelqu'un, propose un conseiller (bouton « ${S.current&&S.current.estimate?'Parler à un conseiller Shopicar':'Planifier un appel'} »). Sans NIV : il est au bas du pare-brise côté conducteur, sur le montant de la porte conducteur, sur le certificat d'immatriculation SAAQ ou la carte d'assurance; on peut aussi prendre une photo dans l'app. Paiement par virement le jour de la cueillette; on rembourse le prêteur directement.
-${juliaContext()}`;
+${juliaContext()}${EN()?`\nLANGUE : le client utilise la version anglaise de l'app. Réponds toujours en anglais canadien, ton poli et professionnel, mêmes règles (montants au format $12,500).`:''}`;
   const msgs=S.chat.slice(-12).map(m=>({role:m.role,content:m.content})); while(msgs.length&&msgs[0].role!=='user') msgs.shift();
   if(msgs.length) msgs[0]={role:'user',content:`[Contexte pour Julia, ne pas citer]\n${sys}\n\n[Message du client]\n${msgs[0].content}`};
   try{ const r=await ask(msgs,{modelTier:'quick', cache:false}); S.chat.push({role:'assistant',content:r.trim()}); }
@@ -2190,7 +2240,7 @@ async function openFromLink(){ const tok=new URLSearchParams(location.search).ge
       S.cars.push(c); await Store.save(c);
     }catch(e){ toast('Ce lien n\'est plus valide.'); return; } }
   S.current=c; await pollLead(c); go(screenFor(c)); }
-render(); loadGarage(); initAdmin(); openFromLink();
+applyLang(); render(); loadGarage(); initAdmin(); openFromLink();
 </script>
 </body>
 </html>
