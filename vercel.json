@@ -51,7 +51,7 @@
       ]
     },
     {
-      "source": "/((?:en-ca|fr-ca)/garage/)?(favicon.png|logo-blanc.png)",
+      "source": "/((?:en-ca|fr-ca)/garage/)?(favicon.png|logo-blanc.png|shopicar-logo-black.png)",
       "headers": [
         {
           "key": "Cache-Control",

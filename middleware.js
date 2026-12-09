@@ -13,7 +13,7 @@ const DEFAULT_LANG = 'fr-ca';
 const PUBLIC_ORIGIN = 'https://www.shopicar.com';
 const LEGACY_HOSTS = new Set(['ai.shopicar.com']);
 
-export const config = { matcher: ['/((?!favicon.png|logo-blanc.png|(?:en-ca|fr-ca)/garage/favicon.png|(?:en-ca|fr-ca)/garage/logo-blanc.png).*)'] };
+export const config = { matcher: ['/((?!favicon.png|logo-blanc.png|shopicar-logo-black.png|(?:en-ca|fr-ca)/garage/(?:favicon.png|logo-blanc.png|shopicar-logo-black.png)).*)'] };
 
 const enc = new TextEncoder();
 const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
