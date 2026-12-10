@@ -1853,7 +1853,7 @@ document.addEventListener('click', async e=>{
   else if(a==='dmg-none-ok'){ $('#modal').innerHTML=''; const c=S.current; c.noDmg=true; c.answers.confirmation_dommages="Aucun dommage (confirmé par le vendeur après les photos)"; Store.save(c); rerender(); }
   else if(a==='dmg-undo'){ const c=S.current; c.noDmg=false; delete c.answers.confirmation_dommages; Store.save(c); rerender(); }
   else if(a==='initial-ok'){ const c=S.current; if(Date.now()>c.expiresAt){ toast('Cette offre est expirée.'); return; }
-      if(fastBonusLive(c)){ c.initialBonus=BONUS_24H; } c.initialAcceptedAt=Date.now(); confNo(c); c.prep=true; delete c.prepRdvAt; await Store.save(c); go('prep'); scrollTo(0,0); }
+      if(fastBonusLive(c)){ c.initialBonus=BONUS_24H; } c.initialAcceptedAt=Date.now(); confNo(c); c.prep=true; delete c.prepRdvAt; await Store.save(c); go('prep'); scrollTo(0,0); sendInitialAccept(c); }
   else if(a==='prep-rdv-ok'){ const c=S.current; if(!pickupOk(c)){ toast('Choisissez le lieu, le jour et l\'heure.'); return; }
       const first=!c.prepRdvAt; c.prepRdvAt=Date.now(); S.rdvEdit=null; if(first) S.celebrate=c.id; else toast('Rendez-vous modifié.'); await Store.save(c); rerender(); scrollTo(0,0); }
   else if(a==='cancel-ask'){ S.cancelWhy=''; S.cancelNote=''; openCancelModal(); }
@@ -2113,7 +2113,15 @@ async function inspekDraft(c){ if(!c||!c.estimate||c.archived||c.inspekToken||(c
   catch(e){ console.warn('[360inspek] brouillon', e.message); }
   finally{ inspekBusy[c.id]=false; } }
 /* Dossiers de cet appareil sans fiche 360inspek (ex. créés pendant la démo, avant ce branchement) : un à la fois, 7 derniers jours. */
-async function inspekBackfill(){ for(const c of S.cars.filter(x=>x.estimate&&!x.archived&&!x.inspekToken&&!(x.search&&x.search.leadToken)&&Date.now()-(x.createdAt||0)<7*864e5)) await inspekDraft(c); }
+/* Offre initiale acceptée : avise tout de suite Shopicar (desk.shopicar.com : Won + TO BE VALIDATED, alerte aux validateurs), sans attendre les photos et documents.
+   Réessayé au prochain chargement si l'envoi échoue. */
+async function sendInitialAccept(c){ if(!c||!c.initialAcceptedAt||c.initialAcceptSentAt||DEMO_OFFERS||c.wantMore) return;
+  try{ let tok=(c.search&&c.search.leadToken)||c.inspekToken; if(!tok){ await inspekDraft(c); tok=c.inspekToken; } if(!tok) return;
+    const j=await leadApi({action:'initial-accept', token:tok, amount:(c.estimate||0)+(c.initialBonus||0), conf:confNo(c)});
+    if(j&&j.ok){ c.initialAcceptSentAt=Date.now(); await Store.save(c); } }
+  catch(e){ console.warn('[360inspek] acceptation', e.message); } }
+async function inspekBackfill(){ for(const c of S.cars.filter(x=>x.initialAcceptedAt&&!x.initialAcceptSentAt&&!x.archived&&Date.now()-x.initialAcceptedAt<14*864e5)) await sendInitialAccept(c);
+  for(const c of S.cars.filter(x=>x.estimate&&!x.archived&&!x.inspekToken&&!(x.search&&x.search.leadToken)&&Date.now()-(x.createdAt||0)<7*864e5)) await inspekDraft(c); }
 /* Dossier 360inspek (réseau Shopicar) : créé une seule fois, au premier besoin (meilleur prix, rendez-vous ou conseiller). */
 async function ensureLead(c){ if(c.search&&c.search.leadToken) return c.search.leadToken; if(DEMO_OFFERS&&c.inspekFull) return null;
   // Photos dans l'ordre : avant, côtés, arrière, tableau de bord, intérieur, dommages (pleine grandeur si encore en mémoire, sinon vignettes)
@@ -2134,7 +2142,7 @@ async function ensureLead(c){ if(c.search&&c.search.leadToken) return c.search.l
     c.inspekFull=true; (async()=>{ try{ const j=await leadApi({action:'create', lead:{ app_car_id:c.id, vin:c.vin, vehicle:c.vehicle, answers, estimate:c.estimate, photos, documents, intent:c.intent||'meilleur_prix', prix_souhaite:c.wish||null, demo:true, valuation:{ drapeaux:notes } }});
       c.inspekToken=c.inspekToken||j.token; await Store.save(c); }catch(e){ c.inspekFull=false; console.warn('[360inspek]', e.message); } })();
     return null; }
-  const j=await leadApi({action:'create', lead:{ app_car_id:c.id, vin:c.vin, vehicle:c.vehicle, answers, estimate:c.estimate, photos, documents, intent:c.intent||'meilleur_prix', prix_souhaite:c.wish||null, valuation:{ drapeaux:notes } }});
+  const j=await leadApi({action:'create', lead:{ app_car_id:c.id, vin:c.vin, vehicle:c.vehicle, answers, estimate:c.estimate, photos, documents, intent:c.intent||'meilleur_prix', prix_souhaite:c.wish||null, valuation:{ drapeaux:notes }, ...(c.intent==='initial'&&c.initialAcceptedAt?{accepted:true, accepted_amount:(c.estimate||0)+(c.initialBonus||0), conf:confNo(c)}:{}) }});
   c.inspekToken=c.inspekToken||j.token; c.inspekFull=true;
   c.search=Object.assign(c.search||{ status:'idle', demo:false, notify:false, offers:[] }, { leadToken:j.token }); await Store.save(c); return j.token; }
 async function startSearch(c, intent){ if(starting) return;
