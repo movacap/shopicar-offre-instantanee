@@ -269,6 +269,7 @@ window.I18N_EN = {
 "Retour à l'accueil": "Back to home",
 "Calculer mon offre": "Calculate my offer",
 "Julia analyse votre véhicule…": "Julia is analyzing your vehicle…",
+"Confirmer mon rendez-vous": "Confirm my appointment",
 "Choisissez où et quand nous récupérons votre voiture.": "Choose where and when we pick up your car.",
 "Choisissez où et quand nous récupérons votre voiture. Ensuite, il ne restera que vos documents.": "Choose where and when we pick up your car. Then, only your documents will be left.",
 "Choisissez où et quand nous récupérons votre voiture. Ensuite, il ne restera que vos photos et vos documents.": "Choose where and when we pick up your car. Then, only your photos and documents will be left.",

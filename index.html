@@ -1480,7 +1480,7 @@ const todayIso = () => { const d=new Date(); return `${d.getFullYear()}-${String
 function pickupOk(c){ const pk=c.pickup||{}; const isDrop=pk.lieu===PK_DROP; const dr=isDrop?dropState(c):null;
   return !!(pk.date&&pk.slot&&pk.lieu&&(pk.lieu!=='À mon adresse'||(pk.adresse||'').trim().length>5)&&(!isDrop||(dr&&!dr.loading&&(pk.agent||!dr.agents.length)))); }
 function pickupFormHTML(c){ const pk=c.pickup||{}; const isDrop=pk.lieu===PK_DROP; const dr=isDrop?dropState(c):null;
-  const days=[]; for(let i=1;days.length<6;i++){ const d=new Date(Date.now()+i*86400000); if(d.getDay()===0) continue; days.push(d); }
+  const days=[]; for(let i=1;days.length<6;i++){ const d=new Date(Date.now()+i*86400000); if(d.getDay()===0||d.getDay()===6) continue; days.push(d); } // ni samedi ni dimanche
   const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   const dayLbl=d=>{ const w=d.toLocaleDateString(LOC(),{weekday:'short'}).replace('.',''); return `<small>${w}</small><b>${d.getDate()}</b><small>${d.toLocaleDateString(LOC(),{month:'short'}).replace('.','')}</small>`; };
   const sec=(t,body)=>`<div class="stp-q"><span class="ql">${t}</span>${body}</div>`;
