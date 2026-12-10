@@ -266,6 +266,8 @@ ul.clean.warnl li:before{background:#000}
 .sheet .hd{display:flex;justify-content:space-between;align-items:center;padding:16px 18px;background:#fff;border-bottom:1px solid var(--line)}
 .sheet .hd h2{font-size:18px}
 .sheet .bd{padding:16px 18px calc(18px + env(safe-area-inset-bottom));overflow:auto;display:flex;flex-direction:column;gap:14px}
+.sheet .bd>*{flex-shrink:0} /* contenu plus haut que la fenêtre : défile au lieu de se chevaucher */
+#jbd{flex:1 1 auto;min-height:0}
 .x{border:0;background:var(--soft);width:34px;height:34px;border-radius:50%;font-size:18px}
 .chat{display:flex;flex-direction:column;gap:8px;min-height:240px}
 .msg{max-width:82%;padding:10px 13px;border-radius:18px;font-size:15px;white-space:pre-wrap}
