@@ -2138,7 +2138,7 @@ document.addEventListener('click', async e=>{
   else if(a==='ca-go'){ if(!IS_ADMIN) return; decideCancelGo(el.dataset.id, el.dataset.v, el); }
   else if(a==='accept-rdv-ok'){ const c=S.current; if(!pickupOk(c)){ toast('Choisissez le lieu, le jour et l\'heure.'); return; }
       const first=!c.acceptRdvAt && c.status!=='planifiee'; c.acceptRdvAt=Date.now(); S.rdvEdit=null; if(first) S.celebrate=c.id; else toast('Rendez-vous modifié.'); await Store.save(c);
-      if(c.search&&c.search.leadToken) leadApi({action:'pickup', token:c.search.leadToken, ...pickupApi(c)}).catch(()=>{}); // le rendez-vous part au desk tout de suite
+      sendAcceptDossier(c, false); // l'acceptation et le rendez-vous partent au desk tout de suite
       rerender(); scrollTo(0,0); }
   else if(a==='accept-rdv-edit'){ S.rdvEdit=S.current.id; rerender(); scrollTo(0,0); }
   else if(a==='accept-rdv-cancel'){ S.rdvEdit=null; rerender(); scrollTo(0,0); }
@@ -2204,8 +2204,10 @@ document.addEventListener('click', async e=>{
   else if(a==='drop-postal'){ const v=($('#dropPostal')||{}).value||''; if(!/^[A-Za-z]\d[A-Za-z]/.test(v.trim())){ toast('Entrez un code postal valide (ex. H2X 1Y4).'); return; } S.current.pickup=S.current.pickup||{}; S.current.pickup.postal=v.trim().toUpperCase(); S.current.pickup.agent=null; S.drop=null; rerender(); }
   else if(a==='ics'){ downloadIcs(S.current); }
   else if(a==='confirm-pickup'){ const c=S.current; const pk=c.pickup||{};
-      if(c.search&&c.search.leadToken){ try{ await leadApi({action:'pickup', token:c.search.leadToken, ...pickupApi(c)}); }
-        catch(e){ toast('Envoi impossible pour l\'instant. Réessayez.'); return; } }
+      if(c.search&&c.search.leadToken){ el.disabled=true; el.innerHTML='<span class="spin"></span> Envoi de votre dossier…';
+        try{ await leadApi({action:'pickup', token:c.search.leadToken, ...pickupApi(c)}); }
+        catch(e){ toast('Envoi impossible pour l\'instant. Réessayez.'); rerender(); return; }
+        await sendAcceptDossier(c, true); }
       c.status='planifiee'; await Store.save(c); toast(pk.lieu===PK_DROP?'Dépôt confirmé. Julia vous texte la veille.':'Cueillette confirmée. Julia vous texte la veille.'); go('offer'); }
   else if(a==='rdv'){ openRdv(el.dataset.t); }
   else if(a==='rdv-slot'){ RD.slot=el.dataset.v; renderRdv(); }
@@ -2435,6 +2437,19 @@ async function ensureLead(c){ if(c.search&&c.search.leadToken) return c.search.l
   const j=await leadApi({action:'create', lead:{ app_car_id:c.id, vin:c.vin, vehicle:c.vehicle, answers, estimate:c.estimate, photos, documents, intent:c.intent||'meilleur_prix', prix_souhaite:c.wish||null, valuation:{ drapeaux:notes }, ...(c.intent==='initial'&&c.initialAcceptedAt?{accepted:true, accepted_amount:(c.estimate||0)+(c.initialBonus||0), conf:confNo(c)}:{}) }});
   c.inspekToken=c.inspekToken||j.token; c.inspekFull=true;
   c.search=Object.assign(c.search||{ status:'idle', demo:false, notify:false, offers:[] }, { leadToken:j.token }); await Store.save(c); return j.token; }
+/* Offre ferme acceptée (offre du réseau ou offre officielle du desk) : 360inspek et desk.shopicar.com reçoivent l'acceptation,
+   le rendez-vous et, quand ils sont prêts, les documents (tag « COMPLÉTÉ »). Même dossier que le parcours rapide. */
+async function sendAcceptDossier(c, withDocs){ if(DEMO_OFFERS) return; const tok=(c.search&&c.search.leadToken)||c.inspekToken; if(!tok) return;
+  const B=BLOBS[c.id]&&!Array.isArray(BLOBS[c.id])?BLOBS[c.id]:{slots:{},dmg:[]}; const D=B.docs||{}; const documents=[];
+  if(withDocs) for(const [k,label] of docsNeed(c)){ const d=D[k]; if(d&&d.blob) documents.push({ type:k, label, name:d.name, mime:d.mime, data:await blobToB64(d.blob) }); }
+  const notes=[`Le client a accepté l'offre ferme de ${money(c.finalOffer||c.offer)}.`];
+  if(pickupOk(c)) notes.push(`Rendez-vous choisi par le client : ${pickupLabel(c)}.`);
+  if(withDocs && Object.keys(c.docs||{}).length) notes.push(`Documents fournis dans l'app : ${docsNeed(c).filter(n=>(c.docs||{})[n[0]]).map(n=>n[1]).join(', ')}.`);
+  const answers=Object.assign({}, c.answers, c.answers.nom?{prenom:c.answers.nom}:{});
+  try{ await leadApi({action:'create', lead:{ app_car_id:c.id, vin:c.vin, vehicle:c.vehicle, answers, estimate:c.estimate, documents, intent:c.intent||'meilleur_prix',
+      accepted:true, accepted_amount:c.finalOffer||c.offer, conf:confNo(c), ...(withDocs&&docsOk(c)?{complete:true}:{}), valuation:{ drapeaux:notes } }});
+    if(pickupOk(c)) await leadApi({action:'pickup', token:tok, ...pickupApi(c)}).catch(()=>{});
+  }catch(e){ console.warn('[dossier offre ferme]', e.message); } }
 async function startSearch(c, intent){ if(starting) return;
   starting=true; c.intent = intent || 'meilleur_prix';
   const btn=document.querySelector(intent==='initial'?'[data-act="prep-send"]':'[data-act="best-price"]'); if(btn&&!DEMO_OFFERS){ btn.disabled=true; btn.innerHTML='<span class="spin"></span> Envoi de votre dossier à Shopicar…'; }
