@@ -2,6 +2,29 @@
    exact : texte français → anglais. rules : gabarits avec parties variables ($1, $2…). Régénérer avec i18n/build.py. */
 window.I18N_EN = {
 "exact": {
+"et recevez": "and get",
+"≈ ESTIMATION": "≈ ESTIMATE",
+"Votre estimation est prête": "Your estimate is ready",
+"Estimation calculée par Julia": "Estimate calculated by Julia",
+"Un conseiller Shopicar vérifie votre dossier": "A Shopicar advisor is reviewing your file",
+"Votre offre ferme": "Your firm offer",
+"Il manque certaines informations pour vous donner une offre ferme. Un conseiller Shopicar est en train de vérifier votre dossier : votre offre ferme apparaîtra ici et nous vous la textons.": "Some information is missing to give you a firm offer. A Shopicar advisor is reviewing your file: your firm offer will appear here and we'll text it to you.",
+"Accepter : disponible dès l'offre ferme": "Accept: available once the offer is firm",
+"Pour nous aider à accélérer le processus : accepteriez-vous de vendre votre auto à ce prix estimé?": "To help us speed things up: would you sell your car at this estimated price?",
+"Oui": "Yes",
+"Non": "No",
+"Merci!": "Thank you!",
+"On le note à votre dossier : votre conseiller vous confirme l'offre ferme le plus vite possible.": "We've noted it in your file: your advisor will confirm your firm offer as soon as possible.",
+"Modifier ma réponse": "Change my answer",
+"Quel prix d'autres acheteurs vous ont-ils offert?": "What price have other buyers offered you?",
+"Prix offert ailleurs": "Price offered elsewhere",
+"Par qui? (facultatif)": "By whom? (optional)",
+"ex. un concessionnaire, Kijiji…": "e.g. a dealer, Kijiji…",
+"Envoyer": "Send",
+"Votre conseiller va revoir votre dossier.": "Your advisor will review your file.",
+"*Estimation basée sur les données du marché et les caractéristiques de votre véhicule. Aucun engagement.": "*Estimate based on market data and your vehicle's features. No commitment.",
+"Entrez un prix valide.": "Enter a valid price.",
+"Ce véhicule est déjà dans votre garage. Voici votre dossier.": "This vehicle is already in your garage. Here is your file.",
 "Parler au lieu d'écrire": "Speak instead of typing",
 "Arrêter la dictée": "Stop dictation",
 "Autorisez le micro dans votre navigateur pour dicter votre réponse.": "Allow the microphone in your browser to dictate your answer.",
@@ -831,6 +854,18 @@ window.I18N_EN = {
 "C'est là que nous vous envoyons votre offre par texto.": "That's where we text you your offer."
 },
 "rules": [
+[
+"Je\\ refuse\\ ([\\s\\S]*?)\\ et\\ le\\ boni\\ de\\ ([\\s\\S]*?)",
+"I decline $1 and the $2 bonus"
+],
+[
+"Votre\\ conseiller\\ va\\ tenter\\ de\\ battre\\ ([\\s\\S]*?)\\.",
+"Your advisor will try to beat $1."
+],
+[
+"ex\\.\\ ([\\s\\S]*?)\\ \\$",
+"e.g. $1 $"
+],
 [
 "de\\ moins\\ que\\ notre\\ offre\\ initiale\\ \\(([\\s\\S]*?)\\)\\.\\ L'offre\\ initiale\\ se\\ base\\ sur\\ les\\ annonces\\ comparables;\\ l'offre\\ validée\\ tient\\ compte\\ de\\ l'état\\ déclaré\\ et\\ de\\ la\\ demande\\ réelle\\ des\\ acheteurs\\.\\ Vous\\ restez\\ libre\\ de\\ refuser\\.",
 "less than our initial offer ($1). The initial offer is based on comparable listings; the validated offer takes into account the declared condition and actual buyer demand. You remain free to decline."

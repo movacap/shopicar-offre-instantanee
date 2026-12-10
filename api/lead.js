@@ -11,6 +11,7 @@ export default async function handler(req, res) {
   const secret = process.env.SHOPICAR_LEAD_SECRET;
   if (!secret) return res.status(503).json({ error: 'SHOPICAR_LEAD_SECRET manque dans Vercel' });
   const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  if (b.action === 'estimate-feedback') return estimateFeedback(b, secret, res);
   if (!ACTIONS.has(b.action)) return res.status(400).json({ error: 'Action inconnue' });
   if (b.action !== 'create' && !/^[0-9a-f]{36}$/.test(String(b.token || ''))) return res.status(404).json({ error: 'not_found' });
   // Création : l'estimation et le détail interne (comparables, marge, wholesale, frais) sont recalculés ici,
@@ -37,4 +38,23 @@ export default async function handler(req, res) {
   } catch (e) {
     return res.status(502).json({ error: 'Service indisponible' });
   }
+}
+
+// Estimation : « Vendriez-vous à ce prix? » → desk.shopicar.com (Oui : prix souhaité · Non : prix à battre)
+const INSPEK = 'https://mffgahqikvvqdhblfrfn.supabase.co';
+const INSPEK_KEY = 'sb_publishable_fiZkfGOyJBik7z0s9fIreQ_eA_sbfXx';
+const DESK = process.env.DESK_URL || 'https://desk.shopicar.com';
+async function estimateFeedback(b, secret, res) {
+  if (!/^[0-9a-f]{36}$/.test(String(b.token || '')) || !['yes', 'no'].includes(b.answer)) return res.status(400).json({ error: 'Paramètres invalides' });
+  try {
+    const r = await fetch(`${INSPEK}/rest/v1/rpc/shopicar_lead_ref`, { method: 'POST', headers: { apikey: INSPEK_KEY, authorization: `Bearer ${INSPEK_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ p_secret: secret, p_token: b.token }), signal: AbortSignal.timeout(10000) });
+    const ref = (await r.json().catch(() => []))[0];
+    if (!ref || !ref.vehicle_id) return res.status(404).json({ error: 'not_found' });
+    const num = (v) => { const n = Math.round(Number(String(v ?? '').replace(/[^\d.]/g, ''))); return n > 0 ? n : null; };
+    const d = await fetch(`${DESK}/api/webhooks/mon-garage/estimate-feedback`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-lead-secret': secret },
+      body: JSON.stringify({ vehicle_id: ref.vehicle_id, phone: ref.phone, answer: b.answer, estimate: num(b.estimate) || num(ref.estimate),
+        competitor_price: num(b.competitor_price), competitor_name: String(b.competitor_name || '').slice(0, 80) || null }), signal: AbortSignal.timeout(15000) });
+    return res.status(d.ok ? 200 : 502).json({ ok: d.ok });
+  } catch (e) { return res.status(502).json({ error: 'Service indisponible' }); }
 }
