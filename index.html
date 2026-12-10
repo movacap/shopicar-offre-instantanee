@@ -274,6 +274,9 @@ ul.clean.warnl li:before{background:#000}
 .chatbar{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line)}
 .chatbar .inp{padding:12px}
 .chatbar .btn{width:auto;padding:12px 16px}
+.chatbar .mic{padding:0;width:48px;flex:none;display:flex;align-items:center;justify-content:center}
+.chatbar .mic.on{background:#e11d48;border-color:#e11d48;color:#fff;animation:micPulse 1.2s ease-in-out infinite}
+@keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(225,29,72,.45)}50%{box-shadow:0 0 0 8px rgba(225,29,72,0)}}
 .julia-av{width:38px;height:38px;border-radius:50%;background:#000;color:#fff;display:grid;place-items:center;font-weight:600;font-family:var(--f-display)}
 .cmp{display:grid;grid-template-columns:1.3fr .8fr .8fr;font-size:13.5px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .cmp>div{padding:9px 10px;border-bottom:1px solid var(--line);background:#fff}
@@ -2128,7 +2131,8 @@ document.addEventListener('click', async e=>{
   else if(a==='ji-pick'){ jiPick(el.dataset.v); }
   else if(a==='ji-multi-ok'){ jiMultiOk(); }
   else if(a==='ji-stop'){ jiStop(); }
-  else if(a==='julia-send'){ sendJulia(); }
+  else if(a==='julia-send'){ stopMic(); sendJulia(); }
+  else if(a==='julia-mic'){ micOn?stopMic():startMic(); }
   else if(a==='reeval'){ const c=S.current; S.draft={ id:uid(), vin:c.vin, vinOk:true, vehicle:Object.assign({},c.vehicle), answers:Object.assign({},c.answers), photos:(c.photos||[]).slice(), photoBlobs:[], replaces:c.id }; S.step=0; go('quiz'); }
 });
 document.addEventListener('keydown', e=>{ if(e.key==='Enter'){ const el=document.activeElement; if(el&&el.matches('[data-act="open"]')) el.click(); if(el&&el.id==='jin'){ e.preventDefault(); sendJulia(); } if(el&&el.id==='vin'&&!$('#vinGo').disabled) decodeVin(); } });
@@ -2489,9 +2493,24 @@ function renderJulia(typing){ $('#modal').innerHTML=`<div class="sheet-bg" data-
   <div class="hd"><div style="display:flex;gap:10px;align-items:center"><div class="julia-av">J</div><div><b>Julia</b><div class="muted small">Shopicar · répond par texto</div></div></div><button class="x" data-act="close" aria-label="Fermer">×</button></div>
   <div class="bd" id="jbd"><div class="chat">${S.chat.map(m=>m.ji?`<div class="msg j">${jiBubble(m.ji)}</div>`:`<div class="msg ${m.role==='user'?'u':'j'}">${esc(m.content)}</div>`).join('')}${typing?'<div class="msg j"><span class="spin" style="display:inline-block;width:16px;height:16px;border-width:2px"></span></div>':''}</div>
   ${typing?'':jiChips()}</div>
-  <div class="chatbar"><input id="jin" class="inp" placeholder="${esc(jiPlaceholder())}" autocomplete="off" ${JI&&JI.cur&&/^(number|tel|email)$/.test(jiType(JI.cur))?'inputmode="'+({tel:'tel',email:'email'}[jiType(JI.cur)]||'numeric')+'"':''}><button class="btn pri" data-act="julia-send">Envoyer</button></div></div></div>`;
+  <div class="chatbar"><input id="jin" class="inp" placeholder="${esc(jiPlaceholder())}" autocomplete="off" ${JI&&JI.cur&&/^(number|tel|email)$/.test(jiType(JI.cur))?'inputmode="'+({tel:'tel',email:'email'}[jiType(JI.cur)]||'numeric')+'"':''}>${SR?`<button class="btn sec mic ${micOn?'on':''}" data-act="julia-mic" aria-label="${micOn?'Arrêter la dictée':'Parler au lieu d\'écrire'}" title="${micOn?'Arrêter la dictée':'Parler au lieu d\'écrire'}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>`:''}<button class="btn pri" data-act="julia-send">Envoyer</button></div></div></div>`;
   const b=$('#jbd'); b.scrollTop=b.scrollHeight; const i=$('#jin'); if(i && JI && JI.cur && !/^(single|multi)$/.test(jiType(JI.cur))) setTimeout(()=>i.focus(),30); }
 let jBusy=false;
+/* Dictée (speech-to-text) dans la conversation avec Julia : reconnaissance vocale du navigateur (Chrome, Edge, Safari iOS/macOS).
+   Le texte s'écrit dans le champ pendant qu'on parle, puis est envoyé automatiquement à la fin de la phrase. */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+let micOn=false, micRec=null;
+function micUi(){ const b=$('[data-act="julia-mic"]'); if(b){ b.classList.toggle('on',micOn); b.setAttribute('aria-label',micOn?'Arrêter la dictée':'Parler au lieu d\'écrire'); } const i=$('#jin'); if(i) i.placeholder = micOn ? (EN()?'Listening…':'Je vous écoute…') : jiPlaceholder(); }
+function startMic(){ if(!SR||micOn) return; const inp=$('#jin'); if(!inp) return;
+  try{ const r=new SR(); micRec=r; r.lang=EN()?'en-CA':'fr-CA'; r.interimResults=true; r.continuous=false; r.maxAlternatives=1;
+    const base=inp.value.trim(); let finalTxt='';
+    r.onresult=e=>{ let interim=''; for(let k=e.resultIndex;k<e.results.length;k++){ const t=e.results[k][0].transcript; if(e.results[k].isFinal) finalTxt+=t; else interim+=t; }
+      const i=$('#jin'); if(i) i.value=[base, (finalTxt+interim).trim()].filter(Boolean).join(' '); };
+    r.onerror=e=>{ if(e.error==='not-allowed'||e.error==='service-not-allowed') toast('Autorisez le micro dans votre navigateur pour dicter votre réponse.'); else if(e.error==='no-speech') toast('Je ne vous ai pas entendu. Réessayez.'); };
+    r.onend=()=>{ micOn=false; micRec=null; micUi(); const i=$('#jin'); if(finalTxt.trim() && i && i.value.trim()) sendJulia(); };
+    r.start(); micOn=true; micUi(); }
+  catch(e){ micOn=false; micRec=null; toast('La dictée n\'est pas disponible sur ce navigateur.'); } }
+function stopMic(){ if(micRec){ try{ micRec.stop(); }catch(e){} } }
 async function sendJulia(){ const inp=$('#jin'); const t=(inp&&inp.value||'').trim(); if(!t||jBusy) return; if(JI){ inp.value=''; jiAnswer(t, t); return; } S.chat.push({role:'user',content:t}); jBusy=true; renderJulia(true);
   const sys=`Tu es Julia, conseillère de Shopicar, entreprise québécoise qui achète les véhicules des particuliers. Tu écris comme par texto : 1 à 3 phrases, chaleureuse, français québécois neutre, vouvoiement (toujours « vous », jamais « tu »), pas d'emoji en excès.
 Règles : ${!(S.current&&!S.current.estimate)?'l\'offre est basée sur les données du marché (véhicules semblables à vendre au Québec) et les caractéristiques du véhicule; ne parle jamais de marge, de valeur wholesale, de frais internes ni du modèle d\'affaires de Shopicar; ensuite Shopicar cherche le meilleur prix et seules les offres validées par Shopicar comptent. Ce n\'est pas une enchère et tu ne nommes jamais d\'acheteur ou de concessionnaire;':'l\'offre est ferme et sans négociation, basée sur la valeur wholesale moins le frais Shopicar ('+money(FEE_MIN)+' à '+money(FEE_MAX)+' selon la valeur, montant exact dans le dossier);'} si le client veut faire évaluer un véhicule, obtenir une offre ou vendre une auto (pour une nouvelle auto ou une auto pas encore évaluée), réponds UNIQUEMENT par le mot-clé [EVALUER] et rien d'autre : l'app lui pose alors les questions du formulaire; ne pose jamais toi-même les questions d'évaluation; ne change jamais un montant et ne promets rien hors des conditions (Carfax conforme, état confirmé par inspection de 15 à 20 min, aucune dette non déclarée au RDPRM). Si le client veut discuter du prix ou parler à quelqu'un, propose un conseiller (bouton « ${S.current&&S.current.estimate?'Parler à un conseiller Shopicar':'Planifier un appel'} »). Sans NIV : il est au bas du pare-brise côté conducteur, sur le montant de la porte conducteur, sur le certificat d'immatriculation SAAQ ou la carte d'assurance; on peut aussi prendre une photo dans l'app. Paiement par virement le jour de la cueillette; on rembourse le prêteur directement.

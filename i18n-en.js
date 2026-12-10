@@ -2,6 +2,11 @@
    exact : texte français → anglais. rules : gabarits avec parties variables ($1, $2…). Régénérer avec i18n/build.py. */
 window.I18N_EN = {
 "exact": {
+"Parler au lieu d'écrire": "Speak instead of typing",
+"Arrêter la dictée": "Stop dictation",
+"Autorisez le micro dans votre navigateur pour dicter votre réponse.": "Allow the microphone in your browser to dictate your answer.",
+"Je ne vous ai pas entendu. Réessayez.": "I didn't hear you. Please try again.",
+"La dictée n'est pas disponible sur ce navigateur.": "Dictation isn't available in this browser.",
 ". Nous vérifions que vos photos, vos dommages et vos documents sont conformes, puis nous vous confirmons votre offre ferme ici et par texto.": ". We check that your photos, damage and documents are in order, then we confirm your firm offer here and by text.",
 "Nous vérifions que vos photos, vos dommages et vos documents sont conformes, puis nous vous confirmons votre offre ferme ici et par texto.": "We check that your photos, damage and documents are in order, then we confirm your firm offer here and by text.",
 "Un conseiller vous appelle": "An advisor will call you",
