@@ -3,7 +3,7 @@
 const FN = 'https://djvaddbeeascwteetdeq.supabase.co/functions/v1/offer-dossier';
 import { isAdmin } from './_lib/market.js';
 import { readCookie, cookie, addCookie, VT_COOKIE } from './_lib/cookies.js';
-const ACTIONS = new Set(['save', 'file', 'file-rm', 'garage', 'admin-cancels', 'admin-cancel-set']);
+const ACTIONS = new Set(['save', 'file', 'file-rm', 'garage', 'profile-save', 'admin-cancels', 'admin-cancel-set']);
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Méthode non permise' });

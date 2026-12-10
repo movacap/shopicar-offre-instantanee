@@ -739,7 +739,7 @@ async function otpCheck(){ if(OTP.busy||OTP.code.length!==6) return; OTP.busy=tr
       if(OTP.mode==='login'){ toast('Connecté. Votre garage est à jour.'); go('garage'); syncGarage(true); }
       else if(OTP.mode==='wiz'){ S.wiz=false; go('vin'); syncGarage(false); }
       else { const a=S.draft.answers; runValuation(); syncGarage(false).then(()=>{ const pf=PROFILE.get()||{}; const up={};
-          if(!pf.full_name&&a.nom) up.full_name=a.nom.trim(); if(!pf.postal&&a.postal) up.postal=String(a.postal).trim().toUpperCase();
+          if(!pf.full_name&&a.nom) up.full_name=a.nom.trim(); if(!pf.postal&&a.postal) up.postal=String(a.postal).trim().toUpperCase(); if(!pf.email&&a.email&&EMAIL_RX.test(String(a.email).trim())) up.email=String(a.email).trim().toLowerCase();
           if(Object.keys(up).length) profileApi(up).catch(()=>{}); }); }
       return; }
     OTP.err=(OTP_ERR[j.error]||'Vérification impossible. Réessayez.')+(j.error==='code_invalide'&&j.restants!=null?` Il vous reste ${j.restants} essai${j.restants>1?'s':''}.`:''); OTP.code=''; }
@@ -757,6 +757,7 @@ function openProfile(){ const pf=PROFILE.get()||{};
     <div class="hd"><h2>Mon profil</h2><button class="btn ghost" data-act="close" style="width:auto;padding:0 4px" aria-label="Fermer">✕</button></div>
     <div class="bd">
       <div class="field"><label for="pfNom">Nom complet</label><input id="pfNom" class="inp" autocomplete="name" value="${esc(pf.full_name||'')}" placeholder="Prénom et nom"></div>
+      <div class="field"><label for="pfEmail">Courriel</label><input id="pfEmail" class="inp" type="email" inputmode="email" autocomplete="email" autocapitalize="off" value="${esc(pf.email||'')}" placeholder="vous@exemple.com"></div>
       <div class="field"><label for="pfAdr">Adresse</label><input id="pfAdr" class="inp" autocomplete="street-address" value="${esc(pf.address||'')}" placeholder="Numéro et rue"></div>
       <div class="row"><div class="field" style="flex:2"><label for="pfVille">Ville</label><input id="pfVille" class="inp" autocomplete="address-level2" value="${esc(pf.city||'')}" placeholder="Ville"></div>
         <div class="field" style="flex:1"><label for="pfPostal">Code postal</label><input id="pfPostal" class="inp" autocomplete="postal-code" maxlength="7" value="${esc(pf.postal||'')}" placeholder="H2X 1Y4"></div></div>
@@ -764,17 +765,19 @@ function openProfile(){ const pf=PROFILE.get()||{};
       <button class="btn pri big" data-act="profile-save">Enregistrer</button>
       <p class="muted small" style="margin:0">Sert à préremplir vos prochaines offres et l'adresse de cueillette.</p>
     </div></div></div>`; }
-async function saveProfile(){ const v=id=>(($('#'+id)||{}).value||'').trim(); const nom=v('pfNom'), postal=v('pfPostal').toUpperCase();
+async function saveProfile(){ const v=id=>(($('#'+id)||{}).value||'').trim(); const nom=v('pfNom'), postal=v('pfPostal').toUpperCase(), email=v('pfEmail').toLowerCase();
   const err=t=>{ const e=$('#pfErr'); if(e) e.textContent=t; };
   if(nom.split(/\s+/).filter(w=>w.length>1).length<2) return err('Entrez votre prénom et votre nom.');
+  if(email && !EMAIL_RX.test(email)) return err('Courriel invalide (ex. vous@exemple.com).');
   if(postal && !/^[A-Z]\d[A-Z]\s?\d[A-Z]\d$/.test(postal)) return err('Code postal invalide (ex. H2X 1Y4).');
   const b=$('[data-act="profile-save"]'); if(b){ b.disabled=true; b.innerHTML='<span class="spin"></span> Enregistrement…'; }
-  try{ await profileApi({ full_name:nom, address:v('pfAdr'), city:v('pfVille'), postal }); $('#modal').innerHTML=''; toast('Profil enregistré.'); rerender(); }
+  try{ await profileApi({ full_name:nom, email, address:v('pfAdr'), city:v('pfVille'), postal }); $('#modal').innerHTML=''; toast('Profil enregistré.'); rerender(); }
   catch(e){ if(b){ b.disabled=false; b.textContent='Enregistrer'; } err(/non_connecte/.test(e.message)?'Reconnectez-vous avec votre cellulaire.':'Enregistrement impossible. Réessayez.'); } }
 function profileCardHTML(){ const pv=PV.get(); const pf=PROFILE.get()||{}; const adr=[pf.address, pf.city].filter(Boolean).join(', ');
   return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h3>Mon profil</h3><button class="lnk" data-act="profile-edit" style="color:var(--acc);text-decoration:none;font-weight:600">Modifier</button></div>
     <div class="kv"><span class="k">Nom</span><span class="v">${pf.full_name?esc(pf.full_name):'<span class="muted">À compléter</span>'}</span>
       <span class="k">Cellulaire</span><span class="v num">${esc(fmtCell(pv.phone))} ✓</span>
+      <span class="k">Courriel</span><span class="v" style="word-break:break-all">${pf.email?esc(pf.email):'<span class="muted">À compléter</span>'}</span>
       <span class="k">Adresse</span><span class="v">${adr?esc(adr):'<span class="muted">À compléter</span>'}</span>
       <span class="k">Code postal</span><span class="v">${pf.postal?esc(pf.postal):'<span class="muted">À compléter</span>'}</span></div></div>`; }
 let syncing=false;
@@ -914,7 +917,7 @@ const BLOBS = {}; // photos 1024 px par auto, en mémoire seulement (envoyées �
 const S = { screen:'home', tab:'sell', draft:null, step:0, cars:[], loaded:false, current:null, error:null, busy:false, chat:[], loadStage:0 };
 
 function newDraft(){ const pf=PROFILE.get()||{}, pv=PV.get(); const a={};
-  if(pf.full_name){ a.nom=pf.full_name; a.prenom=pf.full_name.split(/\s+/)[0]; } if(pf.postal) a.postal=pf.postal; if(pv&&pv.phone) a.cell=fmtCell(pv.phone);
+  if(pf.full_name){ a.nom=pf.full_name; a.prenom=pf.full_name.split(/\s+/)[0]; } if(pf.postal) a.postal=pf.postal; if(pf.email) a.email=pf.email; if(pv&&pv.phone) a.cell=fmtCell(pv.phone);
   return { id:uid(), vin:'', vinOk:false, vehicle:null, answers:a, photos:[], photoBlobs:[] }; }
 
 /* ============ NAVIGATION ============ */
