@@ -269,6 +269,8 @@ window.I18N_EN = {
 "Retour à l'accueil": "Back to home",
 "Calculer mon offre": "Calculate my offer",
 "Julia analyse votre véhicule…": "Julia is analyzing your vehicle…",
+"Julia, la spécialiste IA de Shopicar, évalue votre véhicule…": "Julia, Shopicar's AI specialist, is evaluating your vehicle…",
+"Analyse des véhicules comparables…": "Analyzing comparable vehicles…",
 "Vérification des tendances du marché…": "Checking market trends…",
 "Ajustement selon le kilométrage et l'état…": "Adjusting for mileage and condition…",
 "Finalisation de votre offre initiale…": "Finalizing your initial offer…",

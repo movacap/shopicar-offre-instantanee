@@ -50,7 +50,7 @@ export default async function handler(req, res) {
     if (b.action === 'send') {
       const c = await post(DB, { 'x-db-secret': dbSecret }, { action: 'otp-create', phone: b.phone });
       if (c.status !== 200) return res.status(c.status).json({ error: c.j.error || 'erreur' });
-      const s = await post(LEAD, { 'x-lead-secret': leadSecret }, { action: 'sms-code', phone: c.j.phone, code: c.j.code });
+      const s = await post(LEAD, { 'x-lead-secret': leadSecret }, { action: 'sms-code', phone: c.j.phone, code: c.j.code, lang: b.lang === 'en' ? 'en' : 'fr' });
       if (s.status !== 200) { console.warn('[verify] texto', s.status, s.j.error); return res.status(502).json({ error: 'sms' }); }
       return res.status(200).json({ ok: true });
     }

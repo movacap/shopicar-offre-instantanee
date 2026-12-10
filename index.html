@@ -742,7 +742,7 @@ function renderOtp(){ const busy=OTP.busy||OTP.sending;
     const b=$('[data-act="otp-check"]'); if(b) b.disabled=OTP.busy||OTP.sending||OTP.code.length!==6; if(OTP.code.length===6 && !OTP.busy) otpCheck(); });
   if(!OTP.sending) setTimeout(()=>inp.focus(),60); }
 async function otpSend(resend){ OTP.sending=true; OTP.err=''; OTP.info=''; renderOtp();
-  try{ const {ok,j}=await verifyApi({action:'send', phone:OTP.phone}); OTP.sending=false;
+  try{ const {ok,j}=await verifyApi({action:'send', phone:OTP.phone, lang:EN()?'en':'fr'}); OTP.sending=false;
     if(ok){ OTP.info=resend?'Nouveau code envoyé.':''; } else OTP.err=OTP_ERR[j.error]||'Envoi impossible pour l\'instant. Réessayez.'; }
   catch(e){ OTP.sending=false; OTP.err='Envoi impossible pour l\'instant. Réessayez.'; }
   if($('#otpIn')) renderOtp(); }
@@ -1072,7 +1072,7 @@ const LOAD_STEPS=['Julia analyse votre véhicule…','Analyse des véhicules com
 function vLoading(){ return `${topbar('Votre offre initiale')}
   <div class="load">
     <div class="jl-head"><div class="jl-pulse"><div class="julia-av">J</div></div>
-      <h2 style="font-size:22px">Julia analyse votre véhicule…</h2>
+      <h2 style="font-size:22px">Julia, la spécialiste IA de Shopicar, évalue votre véhicule…</h2>
       <p class="muted" style="margin:0">Nous analysons les caractéristiques de votre véhicule et les données du marché pour établir votre offre initiale.</p>
       <p class="small num" style="margin:0;font-weight:500">${esc(vTitle(S.draft.vehicle||{}))} · ${esc(S.draft.answers.km||'')} km</p></div>
     <div class="ldp"><div class="ldp-bar"><i id="ldBar" style="width:${loadPct()}%"></i></div>
