@@ -1557,30 +1557,44 @@ function vPrepRdv(c, locked, bon){ const edit=S.rdvEdit===c.id; const ok=pickupO
     ${!edit&&locked?cancelBoxHTML(c):''}
   </div>`; }
 
+/* Offre ferme acceptée : même parcours que l'offre rapide → 1. rendez-vous (écran dédié), félicitations, 2. documents, 3. paiement */
 function vAccept(){ const c=S.current; const pk=c.pickup||{}; const fin=c.answers.finance!=='Payée au complet';
-  const dOk=docsOk(c); const isDrop=pk.lieu===PK_DROP; const pkOk=pickupOk(c);
-  const done=[dOk,pkOk].filter(Boolean).length;
+  const dOk=docsOk(c); const isDrop=pk.lieu===PK_DROP; const pkOk=pickupOk(c); const amt=c.finalOffer||c.offer;
+  const rdvSet=!!c.acceptRdvAt || c.status==='planifiee';
+  const accCard=`<div class="acc-card"><div class="acc-top"><span>Offre acceptée</span><b class="num">${nbsp(money(amt))}</b></div>${confHTML(c)}</div>
+    ${fin?`<p class="small muted" style="margin:-6px 0 0">On rembourse ${esc(c.answers.preteur||'votre prêteur')} (environ ${money(Number(String(c.answers.solde).replace(/\D/g,''))||0)}). Vous recevez la différence.</p>`:''}`;
+  // 1re étape après l'acceptation : le rendez-vous
+  if(!rdvSet || S.rdvEdit===c.id){ const edit=S.rdvEdit===c.id;
+    return `${topbar('Votre rendez-vous',edit?'accept-rdv-cancel':'open-offer')}
+    <div class="wrap">
+      ${vehHead(c)}
+      ${accCard}
+      <div><h2 style="font-size:22px">${edit?'Modifier votre rendez-vous':'Choisissez votre rendez-vous'}</h2>
+        <p class="muted" style="margin:6px 0 0">Choisissez où et quand nous récupérons votre voiture.${edit?'':' Ensuite, il ne restera que vos documents.'}</p></div>
+      <div class="card stp" id="pkAsk">${pickupFormHTML(c)}</div>
+      <button class="btn pri big" data-act="accept-rdv-ok" ${pkOk?'':'disabled'}>Confirmer mon rendez-vous</button>
+      ${edit?'':`<div class="row"><button class="btn sec" data-act="conseiller">Parler à un conseiller</button><button class="btn sec" data-act="julia">Discuter avec Julia</button></div>`}
+    </div>`; }
   const head=(n,ok,t,sub)=>`<div class="stp-h"><span class="stp-n ${ok?'ok':''}">${ok?'✓':n}</span><div style="flex:1"><h2>${t}</h2><p class="small muted" style="margin:2px 0 0">${sub}</p></div><span class="stp-s ${ok?'ok':''}">${ok?'Complété':'À faire'}</span></div>`;
   return `${topbar('Prochaines étapes','open-offer')}
   <div class="wrap">
-    <div class="offer"><span class="lbl">Offre acceptée</span><div class="amt num">${amtHTML(c.finalOffer||c.offer)}</div>
-      ${fin?`<div class="small" style="color:#d4d4d4">On rembourse ${esc(c.answers.preteur||'votre prêteur')} (environ ${money(Number(String(c.answers.solde).replace(/\D/g,''))||0)}). Vous recevez la différence.</div>`:''}</div>
-    <div><h2 style="font-size:22px">Plus que 2 étapes pour être payé</h2>
-      <div class="stp-prog"><i style="width:${done*50}%"></i></div><p class="small muted" style="margin:6px 0 0">${done}/2 complétées · ça prend environ 2 minutes</p></div>
-
-    <div class="card stp ${dOk?'ok':''}">${head(1,dOk,'Vos documents','Prenez une photo claire de chaque document.')}
+    ${vehHead(c)}
+    ${S.celebrate===c.id?`<div class="congrats" role="status"><div class="cf" aria-hidden="true">${Array.from({length:14},(_,i)=>`<i style="--x:${(i*37)%100}%;--d:${(i%5)*0.12}s;--c:${['#0090FF','#ffc53d','#0a0a0a','#66a9f3'][i%4]}"></i>`).join('')}</div>
+      <div class="ck"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>
+      <div><b>Félicitations! Vous avez accepté l'offre de ${nbsp(money(amt))}.</b><span>Votre rendez-vous est choisi. Il ne reste qu'une petite étape : vos documents.</span></div></div>`:''}
+    ${accCard}
+    <div class="card stp ok rdv-done"><div class="stp-h"><span class="stp-n ok">✓</span><div style="flex:1;min-width:0"><h2>${isDrop?'Votre rendez-vous de dépôt':'Votre rendez-vous'}</h2><p class="small" style="margin:2px 0 0">${pkOk?esc(pickupLabel(c)):'À préciser'}</p></div><button class="btn sec" data-act="accept-rdv-edit" style="flex:0 0 auto;width:auto;padding:8px 14px;min-height:0;font-size:14px">Modifier</button></div></div>
+    <div><h2 style="font-size:20px">${dOk?'Votre dossier est complet!':'Plus qu\'une étape'}</h2>
+      <div class="stp-prog"><i style="width:${dOk?100:0}%"></i></div><p class="small muted" style="margin:6px 0 0">${dOk?1:0}/1 complétée · environ 2 minutes</p></div>
+    <div class="card stp ${dOk?'ok':''}" id="docsAsk">${head(1,dOk,'Vos documents','Prenez une photo claire de chaque document.')}
       ${docsHTML(c)}
     </div>
-
-    <div class="card stp ${pkOk?'ok':''}">${isDrop?head(2,pkOk,'Votre dépôt','Choisissez l\'agent Shopicar le plus près de chez vous.'):head(2,pkOk,'Votre cueillette','Nous venons chercher votre auto, sans frais.')}
-      ${pickupFormHTML(c)}
+    <div class="card stp">${head(2,c.status==='payee','Votre paiement','Vous êtes payé le jour même.').replace(/<span class="stp-s[^>]*>[^<]*<\/span>/,'')}
+      <div class="pay"><div><b>1</b><span>${isDrop?'Vous déposez votre auto à l\'heure choisie':'On arrive à l\'heure choisie'}</span></div><div><b>2</b><span>Inspection rapide de 15 à 20 minutes</span></div><div><b>3</b><span>Virement de ${money(amt)}${fin?' (moins le solde du prêt)':''} le jour même</span></div></div>
     </div>
-
-    <div class="card stp">${head(3,c.status==='payee','Votre paiement','Vous êtes payé le jour même.').replace(/<span class="stp-s[^>]*>[^<]*<\/span>/,'')}
-      <div class="pay"><div><b>1</b><span>On arrive à l'heure choisie</span></div><div><b>2</b><span>Inspection rapide de 15 à 20 minutes</span></div><div><b>3</b><span>Virement de ${money(c.finalOffer||c.offer)}${fin?' (moins le solde du prêt)':''} le jour même</span></div></div>
-    </div>
-    <button class="btn pri big" data-act="confirm-pickup" ${dOk&&pkOk?'':'disabled'}>${c.status==='planifiee'?(isDrop?'Mettre à jour mon dépôt':'Mettre à jour ma cueillette'):(isDrop?'Confirmer mon dépôt':'Confirmer ma cueillette')}</button>
-    ${!dOk||!pkOk?`<p class="muted small" style="text-align:center;margin:-4px 0 0">Il vous reste : ${[!dOk&&'vos documents',!pkOk&&'les détails de cueillette'].filter(Boolean).join(' et ')}.</p>`:''}
+    <button class="btn pri big" data-act="confirm-pickup" ${dOk&&pkOk?'':'disabled'}>${c.status==='planifiee'?'Mettre à jour mon dossier':'Envoyer mon dossier'}</button>
+    ${!dOk?`<p class="muted small" style="text-align:center;margin:-4px 0 0">Il ne vous reste que vos documents.</p>`:''}
+    <div class="row"><button class="btn sec" data-act="conseiller">Parler à un conseiller</button><button class="btn sec" data-act="julia">Discuter avec Julia</button></div>
   </div>`; }
 
 /* ---- Cueillette / dépôt : agents les plus proches, détails du RDV, ajout à l'agenda ---- */
@@ -2122,6 +2136,12 @@ document.addEventListener('click', async e=>{
   else if(a==='ca-show'){ CA.show=el.dataset.v; rerender(); }
   else if(a==='ca-decide'){ if(!IS_ADMIN) return; decideCancel(el.dataset.id, el.dataset.v); }
   else if(a==='ca-go'){ if(!IS_ADMIN) return; decideCancelGo(el.dataset.id, el.dataset.v, el); }
+  else if(a==='accept-rdv-ok'){ const c=S.current; if(!pickupOk(c)){ toast('Choisissez le lieu, le jour et l\'heure.'); return; }
+      const first=!c.acceptRdvAt && c.status!=='planifiee'; c.acceptRdvAt=Date.now(); S.rdvEdit=null; if(first) S.celebrate=c.id; else toast('Rendez-vous modifié.'); await Store.save(c);
+      if(c.search&&c.search.leadToken) leadApi({action:'pickup', token:c.search.leadToken, ...pickupApi(c)}).catch(()=>{}); // le rendez-vous part au desk tout de suite
+      rerender(); scrollTo(0,0); }
+  else if(a==='accept-rdv-edit'){ S.rdvEdit=S.current.id; rerender(); scrollTo(0,0); }
+  else if(a==='accept-rdv-cancel'){ S.rdvEdit=null; rerender(); scrollTo(0,0); }
   else if(a==='prep-rdv-edit'){ S.rdvEdit=S.current.id; rerender(); scrollTo(0,0); }
   else if(a==='prep-rdv-cancel'){ S.rdvEdit=null; rerender(); scrollTo(0,0); }
   else if(a==='refuse-ask'){ const c=S.current; const bl=fastBonusLive(c), tot=c.estimate+(bl?BONUS_24H:0);

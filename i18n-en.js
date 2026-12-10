@@ -2,6 +2,13 @@
    exact : texte français → anglais. rules : gabarits avec parties variables ($1, $2…). Régénérer avec i18n/build.py. */
 window.I18N_EN = {
 "exact": {
+"Ensuite, il ne restera que vos documents.": "Then only your documents will remain.",
+"Votre rendez-vous est choisi. Il ne reste qu'une petite étape : vos documents.": "Your appointment is booked. Just one small step left: your documents.",
+"Plus qu'une étape": "Just one step left",
+"Vous déposez votre auto à l'heure choisie": "You drop off your car at the chosen time",
+"Mettre à jour mon dossier": "Update my file",
+"Envoyer mon dossier": "Send my file",
+"Il ne vous reste que vos documents.": "Only your documents remain.",
 "et recevez": "and get",
 "≈ ESTIMATION": "≈ ESTIMATE",
 "Votre estimation est prête": "Your estimate is ready",
@@ -854,6 +861,14 @@ window.I18N_EN = {
 "C'est là que nous vous envoyons votre offre par texto.": "That's where we text you your offer."
 },
 "rules": [
+[
+"Félicitations!\\ Vous\\ avez\\ accepté\\ l'offre\\ de\\ ([\\s\\S]*?)\\.",
+"Congratulations! You accepted the $1 offer."
+],
+[
+"([\\s\\S]*?)/1\\ complétée\\ ·\\ environ\\ 2\\ minutes",
+"$1/1 done · about 2 minutes"
+],
 [
 "Je\\ refuse\\ ([\\s\\S]*?)\\ et\\ le\\ boni\\ de\\ ([\\s\\S]*?)",
 "I decline $1 and the $2 bonus"
