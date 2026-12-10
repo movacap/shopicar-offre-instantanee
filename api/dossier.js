@@ -2,6 +2,7 @@
 // Le secret partagé (OFFER_DB_SECRET) reste côté serveur. Chaque dossier a en plus sa propre clé, gardée sur l'appareil du client.
 const FN = 'https://djvaddbeeascwteetdeq.supabase.co/functions/v1/offer-dossier';
 import { isAdminReq } from './_lib/admin.js';
+import { sendToAdmin } from './_lib/admin-hook.js';
 import { readCookie, cookie, addCookie, VT_COOKIE } from './_lib/cookies.js';
 const ACTIONS = new Set(['save', 'file', 'file-rm', 'garage', 'profile-save', 'admin-cancels', 'admin-cancel-set', 'admin-leads', 'admin-lead']);
 
@@ -26,6 +27,16 @@ export default async function handler(req, res) {
       signal: AbortSignal.timeout(30000),
     });
     const j = await r.json().catch(() => ({ error: 'Réponse invalide' }));
+    // admin.shopicar.com reçoit aussi chaque création / mise à jour de fiche (JSON), sans rien changer au reste
+    if (r.ok && j && j.ok && ['save', 'file', 'file-rm', 'profile-save'].includes(b.action)) {
+      const car = b.car || {};
+      await sendToAdmin(b.action === 'save' ? (j.created ? 'fiche.created' : 'fiche.updated') : b.action === 'profile-save' ? 'profil.updated' : b.action === 'file' ? 'fiche.file_added' : 'fiche.file_removed', {
+        dossier_id: String(b.id || car.id || '') || null, demo: !!b.demo,
+        ...(b.action === 'save' ? { data: car } : {}),
+        ...(b.action === 'file' || b.action === 'file-rm' ? { file: { kind: b.kind || null, slot: b.slot || null, name: b.name || null, mime: b.mime || null } } : {}),
+        ...(b.action === 'profile-save' ? { phone: b.phone || null, profile: b.profile || null } : {}),
+      });
+    }
     res.setHeader('cache-control', 'private, no-store');
     return res.status(r.status).json(j);
   } catch (e) {
