@@ -1523,10 +1523,12 @@ function vAccept(){ const c=S.current; const pk=c.pickup||{}; const fin=c.answer
 const PK_DROP = 'Garage partenaire près de chez moi'; // valeur enregistrée (anciens dossiers) = dépôt chez un agent Shopicar
 const dropPostal = c => ((c.pickup||{}).postal || c.answers.postal || '').toUpperCase();
 function dropState(c){ const postal=dropPostal(c);
-  if(!S.drop || S.drop.postal!==postal){ S.drop={postal, loading:true, agents:[], source:''};
+  // La liste vient du Super Admin (Points de dépôt) : relue après 1 minute (après 10 s si elle était vide) pour voir les points ajoutés sans recharger la page
+  const stale = S.drop && !S.drop.loading && Date.now()-(S.drop.at||0) > (S.drop.agents.length?60000:10000);
+  if(!S.drop || S.drop.postal!==postal || stale){ const keep=S.drop&&S.drop.postal===postal?S.drop.agents:[]; S.drop={postal, loading:!keep.length, agents:keep, source:'', at:Date.now()};
     fetch(BASE+'/api/dropoff?postal='+encodeURIComponent(postal)+(DEMO_OFFERS?'&demo=1':'')).then(r=>r.json()).catch(()=>({agents:[]})).then(j=>{
       if(!S.drop || S.drop.postal!==postal) return;
-      Object.assign(S.drop,{loading:false, agents:j.agents||[], source:j.source||'', error:j.error||''});
+      Object.assign(S.drop,{loading:false, agents:j.agents||[], source:j.source||'', error:j.error||'', at:Date.now()});
       const pk=c.pickup=c.pickup||{}; if(!pk.agent || !S.drop.agents.some(a=>a.id===pk.agent.id)) pk.agent=S.drop.agents[0]||null;
       if(S.screen==='accept'||S.screen==='prep') rerender(); }); }
   return S.drop; }
