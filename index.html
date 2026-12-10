@@ -1430,7 +1430,7 @@ function vOffer(){ const c=S.current; if(!c) return vGarage(); const st=statusIn
     </div>
     <div class="sticky-cta"><div class="in"><div class="amt-s num"><span>${bonusLive(c)?'Avec bonus 24 h':'Votre offre'}</span><b>${money(shown+(bonusLive(c)?BONUS_24H:0))}</b></div><button class="btn pri" data-act="accept">${prepReady(c)?'Accepter':'Accepter et prendre RDV'}</button></div></div>`:c.autoAccepted?'':`${intro}
     <div class="offer">
-      <span class="lbl">${nu?(['acceptee','planifiee'].includes(c.status)?'Offre acceptée*':'Meilleure offre Shopicar · Offre ferme*'):firm||c.status==='acceptee'||c.status==='planifiee'?'Offre ferme*':'Offre préliminaire'}</span>
+      <span class="lbl">${nu?(['acceptee','planifiee'].includes(c.status)?'✓ Offre ferme acceptée*':'Meilleure offre Shopicar · Offre ferme*'):c.status==='acceptee'||c.status==='planifiee'?'✓ Offre ferme acceptée*':firm?'Offre ferme*':'Offre préliminaire'}</span>
       <div class="amt num">${amtHTML(shown)}</div>
       ${['offre','a_valider'].includes(c.status)?`<div class="cd"><span>Valide encore</span><b class="num" data-cd="${c.expiresAt}">${timeLeft(c.expiresAt-Date.now())}</b></div>`:''}
       ${nu&&diff>0?`<div class="small" style="color:#66a9f3">+${money(diff)} par rapport à votre offre initiale (${money(c.estimate)})</div>`:''}
