@@ -461,6 +461,12 @@ details.details:not([open]){gap:0}
   .hero .btn{max-width:460px}
   .wrap{padding:28px 32px;gap:16px;max-width:720px;margin:0 auto;width:100%}
   .wrap.home,.wrap.garage{max-width:none}
+  .adr-wrap{position:relative}
+  .adr-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;background:#fff;border:1px solid var(--line,#e5e7eb);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.12);overflow:hidden}
+  .adr-it{padding:11px 14px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+  .adr-it small{color:var(--muted,#6b7280)}
+  .adr-it:hover,.adr-it.on{background:#f3f4f6}
+  .adr-g{font-size:11px;color:#9ca3af;text-align:right;padding:4px 12px 6px}
   .load{max-width:560px;margin:0 auto;padding:36px 24px} /* écran « Julia analyse » : colonne centrée */
   .load>.ld{width:340px;align-self:center}
   .steps3{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;padding:12px 0}
@@ -1479,7 +1485,7 @@ function pickupFormHTML(c){ const pk=c.pickup||{}; const isDrop=pk.lieu===PK_DRO
   const dayLbl=d=>{ const w=d.toLocaleDateString(LOC(),{weekday:'short'}).replace('.',''); return `<small>${w}</small><b>${d.getDate()}</b><small>${d.toLocaleDateString(LOC(),{month:'short'}).replace('.','')}</small>`; };
   const sec=(t,body)=>`<div class="stp-q"><span class="ql">${t}</span>${body}</div>`;
   return `${sec('Où?',`<div class="chips">${[['À mon adresse','On vient chez moi'],[PK_DROP,'Je dépose mon auto chez un agent']].map(([o,l])=>`<button class="chip ${pk.lieu===o?'on':''}" data-act="pk" data-k="lieu" data-v="${esc(o)}">${l}</button>`).join('')}</div>
-      ${pk.lieu==='À mon adresse'?`<input id="pkadr" class="inp" style="margin-top:10px" data-pk="adresse" value="${esc(pk.adresse||'')}" placeholder="Numéro, rue, ville">`:''}
+      ${pk.lieu==='À mon adresse'?`<div class="adr-wrap"><input id="pkadr" class="inp" style="margin-top:10px" data-pk="adresse" data-places="1" autocomplete="off" value="${esc(pk.adresse||'')}" placeholder="Numéro, rue, ville"><div class="adr-list" id="pkadrList" role="listbox" hidden></div></div>`:''}
       ${isDrop?dropPickerHTML(c,dr):''}`)}
       ${sec('Quel jour?',`<div class="days">${days.map(d=>`<button class="day ${pk.date===iso(d)?'on':''}" data-act="pk" data-k="date" data-v="${iso(d)}">${dayLbl(d)}</button>`).join('')}</div>`)}
       ${sec('À quelle heure?',`<div class="chips">${['8 h à 12 h','12 h à 16 h','16 h à 20 h'].map(o=>`<button class="chip ${pk.slot===o?'on':''}" data-act="pk" data-k="slot" data-v="${o}">${o}</button>`).join('')}</div>`)}`; }
@@ -2059,6 +2065,22 @@ function renderTabs(){ const t=['garage','settings','profile','admin-cancels','a
   </div></nav>`; }
 
 /* ============ BIND ============ */
+/* Adresse de cueillette : suggestions Google (api/places). Sans clé configurée, le champ reste libre. */
+const PLACES={ off:false, session:'', t:0, seq:0 };
+function bindPlaces(el){ const list=el.parentNode.querySelector('.adr-list'); if(!list||PLACES.off) return;
+  let items=[], idx=-1;
+  const close=()=>{ list.hidden=true; list.innerHTML=''; items=[]; idx=-1; };
+  const pick=it=>{ el.value=it.text; el.dispatchEvent(new Event('input')); close(); PLACES.session=''; el.blur(); rerender(); };
+  const show=()=>{ if(!items.length) return close(); list.innerHTML=items.map((it,i)=>`<div class="adr-it ${i===idx?'on':''}" role="option" data-i="${i}"><b>${esc(it.main||it.text)}</b>${it.sub?`<small>${esc(it.sub)}</small>`:''}</div>`).join('')+'<div class="adr-g">Google</div>'; list.hidden=false;
+    list.querySelectorAll('.adr-it').forEach(d=>d.addEventListener('mousedown',e=>{ e.preventDefault(); pick(items[+d.dataset.i]); })); };
+  el.addEventListener('input',()=>{ clearTimeout(PLACES.t); const q=el.value.trim(); if(q.length<3) return close();
+    PLACES.t=setTimeout(async()=>{ if(!PLACES.session) PLACES.session=uid()+uid(); const n=++PLACES.seq;
+      try{ const r=await fetch(BASE+'/api/places',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({q,lang:EN()?'en':'fr',session:PLACES.session})});
+        if(r.status===503){ PLACES.off=true; return close(); } const j=await r.json(); if(n!==PLACES.seq||document.activeElement!==el) return; items=j.items||[]; idx=-1; show(); }catch(e){ close(); } },250); });
+  el.addEventListener('keydown',e=>{ if(list.hidden||!items.length) return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); idx=(idx+(e.key==='ArrowDown'?1:-1)+items.length)%items.length; show(); }
+    else if(e.key==='Enter'&&idx>=0){ e.preventDefault(); pick(items[idx]); } else if(e.key==='Escape') close(); });
+  el.addEventListener('blur',()=>setTimeout(close,150)); }
 function bindInputs(){
   const ww=$('#wishWhy'); if(ww&&S.current){ ww.addEventListener('input',()=>{ S.current.wishWhy=ww.value.slice(0,800); }); ww.addEventListener('change',()=>Store.save(S.current)); }
   const wi=$('#wishIn'); if(wi&&S.current){ wi.addEventListener('change',()=>{ const n=Number(String(wi.value).replace(/[^\d]/g,'')); S.current.wish=n>=500?n:null; wi.value=S.current.wish?Math.round(S.current.wish).toLocaleString(LOC())+' $':''; Store.save(S.current); }); }
@@ -2070,6 +2092,7 @@ function bindInputs(){
   document.querySelectorAll('[data-dp]').forEach(el=>el.addEventListener(el.type==='checkbox'?'change':'input',()=>{ const [i,k]=el.dataset.dp.split(':'); const it=DP.items[+i]; if(!it) return; it[k]= el.type==='checkbox'?el.checked:el.value; DP.dirty=true; DP.msg='';
     if(el.type==='checkbox'||k==='adresse'){ const card=el.closest('.dp-card'); if(card){ const on=it.active; card.querySelector('.dp-st').outerHTML=dpStatus(it); card.classList.toggle('off',!on); } } }));
   document.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener('input',()=>{ S.current.pickup=S.current.pickup||{}; S.current.pickup[el.dataset.pk]=el.value; Store.save(S.current); if(el.type==='date') rerender(); const ok=$('[data-act="prep-rdv-ok"]'); if(ok) ok.disabled=!pickupOk(S.current); }));
+  document.querySelectorAll('[data-places]').forEach(bindPlaces);
   document.querySelectorAll('[data-pk="adresse"]').forEach(el=>el.addEventListener('change',()=>setTimeout(()=>{ if(document.activeElement!==el) rerender(); },250))); // délai : le clic qui a fait perdre le focus doit d'abord aboutir
   document.querySelectorAll('[data-doc]').forEach(el=>el.addEventListener('change',async()=>{ const f=el.files[0]; if(!f) return; const c=S.current; const k=el.dataset.doc;
     let B=BLOBS[c.id]; if(!B||Array.isArray(B)) B=BLOBS[c.id]={slots:{},dmg:[]}; B.docs=B.docs||{};
