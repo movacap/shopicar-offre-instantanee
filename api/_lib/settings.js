@@ -29,6 +29,7 @@ export const DEFAULTS = {
   pickupsToJulia: true,
   compsModel: 'sonnet', // déc. 2026 : modèle AI de la recherche de comparables (« sonnet » ou « opus »)
   requireKnownTrim: true,
+  dropoff: [], // déc. 2026 : points de dépôt Shopicar (drop-off) gérés par le Super Admin : { nom, adresse, ville, postal, tel, heures }
   // Marge Shopicar (Super Admin) : frais Shopicar et écart détail → wholesale. Valeurs par défaut = PRICING (api/_lib/pricing.js)
   feeMin: PRICING.FEE_MIN, feeMax: PRICING.FEE_MAX, feeLowAt: PRICING.FEE_LOW_AT, feeHighAt: PRICING.FEE_HIGH_AT,
   spreadMin: PRICING.SPREAD_MIN,
@@ -62,6 +63,7 @@ export function sanitize(s = {}) {
     requireKnownTrim: s.requireKnownTrim === undefined ? D.requireKnownTrim : !!s.requireKnownTrim,
     comfort: {},
     soumission: {},
+    dropoff: sanitizeDropoff(s.dropoff === undefined ? D.dropoff : s.dropoff),
   };
   const src = s.comfort && typeof s.comfort === 'object' ? s.comfort : D.comfort;
   for (const [make, models] of Object.entries(src).slice(0, 80)) { const k = String(make).trim().toLowerCase(); const m = words(models); if (k && m.length) out.comfort[k] = m; }
@@ -72,6 +74,22 @@ export function sanitize(s = {}) {
   for (const k of ['spreadModelTxt', 'spreadPriceTxt']) out[k] = s[k] === undefined ? D[k] : String(s[k] || '').slice(0, 6000);
   if (out.feeMax < out.feeMin) out.feeMax = out.feeMin;
   if (out.feeHighAt <= out.feeLowAt) out.feeHighAt = out.feeLowAt + 1000;
+  return out;
+}
+
+/* Points de dépôt : nom et adresse obligatoires; id stable tiré du nom et du code postal. */
+const txt = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+export function sanitizeDropoff(list) {
+  const seen = new Set(); const out = [];
+  for (const a of Array.isArray(list) ? list.slice(0, 200) : []) {
+    if (!a || typeof a !== 'object') continue;
+    const nom = txt(a.nom, 100), adresse = txt(a.adresse, 160), ville = txt(a.ville, 80);
+    const postal = txt(a.postal, 7).toUpperCase().replace(/^([A-Z]\d[A-Z])\s*(\d[A-Z]\d)$/, '$1 $2');
+    if (!nom || !adresse) continue;
+    let id = (nom + '-' + postal).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'agent';
+    while (seen.has(id)) id += '-2'; seen.add(id);
+    out.push({ id, nom, adresse, ville, postal, tel: txt(a.tel, 30), heures: txt(a.heures, 120) });
+  }
   return out;
 }
 
