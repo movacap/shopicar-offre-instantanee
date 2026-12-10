@@ -1790,10 +1790,10 @@ const dpStatus = it => it.active ? `<span class="stat ok dp-st">${String(it.adre
 function vAdminDropoff(){ const L=DP.items; const act=L.filter(x=>x.active).length;
   const f=(i,k,label,ph,w)=>`<div class="field" style="flex:${w||1};min-width:140px"><label class="small" for="dp${i}${k}">${label}</label><input id="dp${i}${k}" class="inp" data-dp="${i}:${k}" value="${esc(L[i][k]||'')}" placeholder="${esc(ph||'')}" ${k==='postal'?'autocapitalize="characters" maxlength="7"':''}></div>`;
   return `${topbar('Points de dépôt','tab-garage')}
-  <style>.dp-card{gap:12px}.dp-card.off{opacity:.78}.dp-hd{display:flex;gap:12px;align-items:center}.dp-logo{width:56px;height:56px;border-radius:12px;border:1px solid #eee;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;font-weight:700;color:#555}.dp-logo img{max-width:100%;max-height:100%;object-fit:contain}.dp-row{display:flex;gap:10px;flex-wrap:wrap}</style>
+  <style>.dp-agent{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:12px;background:#f6f7f9;font-size:15px}.dp-card{gap:12px}.dp-card.off{opacity:.78}.dp-hd{display:flex;gap:12px;align-items:center}.dp-logo{width:56px;height:56px;border-radius:12px;border:1px solid #eee;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;font-weight:700;color:#555}.dp-logo img{max-width:100%;max-height:100%;object-fit:contain}.dp-row{display:flex;gap:10px;flex-wrap:wrap}</style>
   <div class="wrap">
     <div class="card"><span class="stat info">Super Admin seulement</span><h2>Points de dépôt (drop-off)</h2>
-      <p class="muted small" style="margin:0">Tous les agents Shopicar d'agent.shopicar.com sont listés ici. Entrez l'adresse et cochez « Point de dépôt actif » : le client voit les 5 points actifs les plus près de son code postal, avec l'adresse, le téléphone, les heures et l'itinéraire.</p>
+      <p class="muted small" style="margin:0">Tous les agents Shopicar d'agent.shopicar.com sont listés ici, avec les coordonnées entrées dans agent.shopicar.com (Distributeurs → Coordonnées). Ici, ajoutez les heures de dépôt et cochez « Point de dépôt actif » : le client voit les 5 points actifs les plus près de son code postal, avec l'adresse, le téléphone, les heures et l'itinéraire.</p>
       ${L.length?`<p class="small" style="margin:0"><b>${act}</b> actif(s) sur ${L.length} · ${DP.network} agent(s) du réseau</p>`:''}</div>
     ${DP.busy&&!L.length?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement des agents…</span></div></div>`:''}
     ${DP.err?`<div class="card"><p class="small" style="margin:0;color:var(--bad)">${esc(DP.err)}</p><button class="btn sec" data-act="admin-dropoff">Réessayer</button></div>`:''}
@@ -1802,9 +1802,13 @@ function vAdminDropoff(){ const L=DP.items; const act=L.filter(x=>x.active).leng
         <div class="dp-hd"><div class="dp-logo">${it.logo?`<img src="${esc(it.logo)}" alt="">`:esc(ini)}</div>
           <div style="flex:1;min-width:0">${it.company_id?`<b style="font-size:17px">${esc(it.nom)}</b><div class="muted small">Agent agent.shopicar.com</div>`:`<input class="inp" data-dp="${i}:nom" value="${esc(it.nom||'')}" placeholder="Nom du point de dépôt" style="font-weight:600"><div class="muted small">Ajouté à la main</div>`}</div>
           ${dpStatus(it)}</div>
-        <div class="dp-row">${f(i,'adresse','Adresse','ex. 1234, boul. Exemple',3)}</div>
+        ${it.company_id?`<div class="dp-agent">${it.adresse?`<div>📍 <b>${esc(it.adresse)}</b><br>${esc([it.ville,it.province,it.postal].filter(Boolean).join(' '))}</div>`:`<div class="muted">📍 Adresse pas encore entrée dans agent.shopicar.com</div>`}
+          ${it.tel?`<div>📞 ${esc(it.tel)}</div>`:''}${it.email?`<div>✉️ ${esc(it.email)}</div>`:''}
+          <a class="small" href="https://agent.shopicar.com/admin/distributeurs" target="_blank" rel="noopener">Modifier les coordonnées dans agent.shopicar.com →</a></div>
+        <div class="dp-row">${f(i,'heures','Heures de dépôt','ex. Lun-ven 8 h à 18 h',2)}</div>`
+        :`<div class="dp-row">${f(i,'adresse','Adresse','ex. 1234, boul. Exemple',3)}</div>
         <div class="dp-row">${f(i,'ville','Ville','ex. Québec',2)}${f(i,'postal','Code postal','ex. G1M 2X5',1)}</div>
-        <div class="dp-row">${f(i,'tel','Téléphone','ex. 418 555-0000',1)}${f(i,'heures','Heures de dépôt','ex. Lun-ven 8 h à 18 h',2)}</div>
+        <div class="dp-row">${f(i,'tel','Téléphone','ex. 418 555-0000',1)}${f(i,'heures','Heures de dépôt','ex. Lun-ven 8 h à 18 h',2)}</div>`}
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
           <label class="small" style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-dp="${i}:active" ${it.active?'checked':''} style="width:18px;height:18px"><b>Point de dépôt actif</b></label>
           ${it.company_id?'':`<button class="btn ghost" data-act="dp-del" data-i="${i}" style="width:auto;color:var(--bad)">Retirer</button>`}</div>

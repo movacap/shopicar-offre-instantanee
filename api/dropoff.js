@@ -27,7 +27,8 @@ async function networkAgents() {
 }
 const CONTACT = ['adresse', 'ville', 'province', 'postal', 'tel', 'email'];
 /** Fiche de dépôt + coordonnées d'agent.shopicar.com (elles ont priorité dès qu'elles sont remplies). */
-function withNetwork(p, a) { const out = { ...p }; if (!a) return out; for (const k of CONTACT) if (a[k]) out[k] = a[k]; if (a.logo) out.logo = a.logo; return out; }
+// Agent du réseau : les coordonnées viennent UNIQUEMENT d'agent.shopicar.com (Distributeurs → Coordonnées)
+function withNetwork(p, a) { const out = { ...p }; if (!a) return out; for (const k of CONTACT) out[k] = a[k] || ''; if (a.logo) out.logo = a.logo; return out; }
 async function adminHandler(req, res) {
   if (!isAdmin(req)) return res.status(403).json({ error: 'Super Admin seulement' });
   const s = await loadSettings();
