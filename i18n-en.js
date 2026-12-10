@@ -2,6 +2,9 @@
    exact : texte français → anglais. rules : gabarits avec parties variables ($1, $2…). Régénérer avec i18n/build.py. */
 window.I18N_EN = {
 "exact": {
+"Offre annulée": "Offer cancelled",
+"Votre offre a été annulée": "Your offer has been cancelled",
+"Obtenir une nouvelle offre": "Get a new offer",
 "✓ Offre ferme acceptée*": "✓ Firm offer accepted*",
 "Offre déjà acceptée sur un autre appareil.": "Offer already accepted on another device.",
 "Ensuite, il ne restera que vos documents.": "Then only your documents will remain.",
@@ -863,6 +866,10 @@ window.I18N_EN = {
 "C'est là que nous vous envoyons votre offre par texto.": "That's where we text you your offer."
 },
 "rules": [
+[
+"Après\\ la\\ vérification\\ de\\ votre\\ dossier,\\ Shopicar\\ ne\\ peut\\ pas\\ confirmer\\ votre\\ offre\\ de\\ ([\\s\\S]*?)\\ :\\ elle\\ est\\ annulée\\ et\\ votre\\ rendez-vous\\ aussi\\.\\ Un\\ conseiller\\ Shopicar\\ peut\\ vous\\ expliquer\\ pourquoi\\.",
+"After reviewing your file, Shopicar can't confirm your $1 offer: it is cancelled, and so is your appointment. A Shopicar advisor can explain why."
+],
 [
 "Félicitations!\\ Vous\\ avez\\ accepté\\ l'offre\\ de\\ ([\\s\\S]*?)\\.",
 "Congratulations! You accepted the $1 offer."
