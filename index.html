@@ -2098,7 +2098,7 @@ function screenFor(c){ if(c.status==='annulee') return 'prep';
 const validOffers = c => ((c.search&&c.search.offers)||[]).filter(o=>o.status==='valid' && Date.now()<o.expiresAt);
 function bestOffer(c){ return validOffers(c).reduce((m,o)=>!m||o.amount>m.amount?o:m, null); }
 function bestSteps(c){ let m=-Infinity; return validOffers(c).slice().sort((a,b)=>a.at-b.at).filter(o=>o.amount>m && (m=o.amount, true)); } // chaque nouvelle meilleure offre
-async function leadApi(body){ if(body && body.action==='create' && body.lead && LEAD_SOURCE && !body.lead.source) body={...body, lead:{...body.lead, source:LEAD_SOURCE}};
+async function leadApi(body){ if(body && body.action==='create' && body.lead && LEAD_SOURCE && !body.lead.source) body={...body, lead:{...body.lead, source:LEAD_SOURCE}}; if(body && body.action==='create' && body.lead && !body.lead.lang) body={...body, lead:{...body.lead, lang:EN()?'en':'fr'}};
   const r=await fetch(BASE+'/api/lead',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({error:'HTTP '+r.status})); if(!r.ok){ const e=new Error(j.error||'erreur'); e.status=r.status; throw e; } return j; }
 let starting=false;
