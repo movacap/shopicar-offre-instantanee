@@ -1,11 +1,11 @@
 // Réglages du parcours rapide — Super Admin seulement (en-tête x-admin-key).
 // GET : réglages actuels + valeurs par défaut. POST { settings } : enregistre (Vercel Blob privé).
-import { isAdmin } from './_lib/market.js';
+import { isAdminReq } from './_lib/admin.js';
 import { DEFAULTS, loadSettings, saveSettings } from './_lib/settings.js';
 
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
-  if (!isAdmin(req)) return res.status(403).json({ error: 'Super Admin seulement' });
+  if (!(await isAdminReq(req))) return res.status(403).json({ error: 'Super Admin seulement' });
   try {
     if (req.method === 'GET') return res.status(200).json({ ok: true, settings: await loadSettings(), defaults: DEFAULTS });
     if (req.method === 'POST') {

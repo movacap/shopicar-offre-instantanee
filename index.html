@@ -611,23 +611,18 @@ const LEAD_SOURCE = (()=>{ const K='sc_source', TTL=30*864e5;
   }catch(e){ return null; } })();
 const DEMO_OFFERS = (()=>{ const def=DEMO_DEFAULT_HOSTS.includes(location.hostname); try{ const q=new URLSearchParams(location.search).get('demo'); if(q==='1') localStorage.setItem('sc_demo','1'); if(q==='0') localStorage.setItem('sc_demo','0'); const v=localStorage.getItem('sc_demo'); return v==='1' || (v===null && def); }catch(e){ return /[?&]demo=1/.test(location.search) || (def && !/[?&]demo=0/.test(location.search)); } })();
 const LEAD_POLL_MS = 8000;
-/* Super Admin : ouvrir l'app avec ?admin=<clé> (gardé sur l'appareil), ?admin=0 pour revenir en vue client.
-   Seul le hash SHA-256 de la clé est dans le code. La clé est envoyée au serveur (x-admin-key) pour recevoir le détail interne
-   (comparables, marge, wholesale, frais), qui n'est jamais envoyé au téléphone d'un client. */
-const ADMIN_HASH = 'e0ac910f1d6830f6ffd95ad74b286386e4b12f6c4f63fabd4d61fbfdb1e7f6d4';
-let IS_ADMIN = false;
-const adminKey = () => ''; // la clé reste dans un témoin HttpOnly (sc_ak, chemin /garage), jamais dans le stockage de la page
-const adminCookie = (body) => fetch(BASE+'/api/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(r=>r.ok).catch(()=>false);
+/* Super Admin : lié au COMPTE. On est Super Admin quand on est connecté avec un cellulaire (code texto) qui est dans la liste
+   des Super Admins, ou dont le profil a un courriel de la liste (onglet « 👤 Super Admins »). Le serveur vérifie à chaque appel :
+   le détail interne (comparables, marge, wholesale, frais) n'est jamais envoyé au téléphone d'un client. Plus de clé dans l'URL. */
+let IS_ADMIN = false; let ADMIN_ME = null;
+const adminKey = () => '';
 async function initAdmin(){ try{
-  const q=new URLSearchParams(location.search).get('admin');
-  const old=localStorage.getItem('sc_admin_key'); // ancienne clé gardée en clair : passée au témoin puis effacée
-  if(old && q===null){ if(await adminCookie({action:'admin', key:old})) localStorage.removeItem('sc_admin_key'); }
-  if(q==='0'){ localStorage.removeItem('sc_admin'); localStorage.removeItem('sc_admin_key'); await adminCookie({action:'admin-off'}); }
-  else if(q){ const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(q)))].map(b=>b.toString(16).padStart(2,'0')).join('');
-    if(h===ADMIN_HASH && await adminCookie({action:'admin', key:q})){ localStorage.setItem('sc_admin',h); localStorage.removeItem('sc_admin_key'); } }
-  if(q!==null){ const u=new URL(location.href); u.searchParams.delete('admin'); history.replaceState(null,'',u.pathname+u.search); }
-  IS_ADMIN = localStorage.getItem('sc_admin')===ADMIN_HASH;
-}catch(e){ IS_ADMIN=false; } if(IS_ADMIN) rerender(); }
+  try{ localStorage.removeItem('sc_admin'); localStorage.removeItem('sc_admin_key'); }catch(e){}
+  if(new URLSearchParams(location.search).has('admin')){ const u=new URL(location.href); u.searchParams.delete('admin'); history.replaceState(null,'',u.pathname+u.search); }
+  const r=await fetch(BASE+'/api/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'whoami'})});
+  const j=await r.json().catch(()=>({})); const was=IS_ADMIN; IS_ADMIN=!!j.admin; ADMIN_ME=j.me||null;
+  if(was!==IS_ADMIN){ if(!IS_ADMIN && /^admin/.test(S.screen)) go('garage'); else rerender(); }
+}catch(e){ IS_ADMIN=false; } }
 const DEMO_STEPS = [{t:6,add:300},{t:14,add:400},{t:22,add:300},{t:31,add:500}]; // secondes après le début de la recherche
 const DEMO_DONE_T = 38;
 
@@ -753,7 +748,7 @@ async function otpSend(resend){ OTP.sending=true; OTP.err=''; OTP.info=''; rende
   if($('#otpIn')) renderOtp(); }
 async function otpCheck(){ if(OTP.busy||OTP.code.length!==6) return; OTP.busy=true; OTP.err=''; renderOtp();
   try{ const {ok,j}=await verifyApi({action:'check', phone:OTP.phone, code:OTP.code}); OTP.busy=false;
-    if(ok&&j.token){ PV.set({phone:OTP.phone, token:j.token, at:Date.now()}); $('#modal').innerHTML='';
+    if(ok&&j.token){ PV.set({phone:OTP.phone, token:j.token, at:Date.now()}); $('#modal').innerHTML=''; setTimeout(initAdmin,300);
       if(OTP.mode==='login'){ toast('Connecté. Votre garage est à jour.'); go('garage'); syncGarage(true); }
       else if(OTP.mode==='wiz'){ S.wiz=false; go('vin'); syncGarage(false); }
       else { const a=S.draft.answers; runValuation(); syncGarage(false).then(()=>{ const pf=PROFILE.get()||{}; const up={};
@@ -827,7 +822,7 @@ async function logout(){ // vide tout le garage de cet appareil (autos, photos, 
   verifyApi({action:'logout'}).catch(()=>{}); // efface le témoin HttpOnly du cellulaire confirmé
   try{ localStorage.removeItem('sc_phone_ok'); localStorage.removeItem('sc_cars'); localStorage.removeItem('sc_profile'); }catch(e){}
   Object.values(Cloud.t).forEach(clearTimeout); Cloud.t={};
-  Store.mem=[]; S.cars=[]; S.current=null; S.draft=null; S.drop=null; S.showArch=false;
+  Store.mem=[]; S.cars=[]; S.current=null; S.draft=null; S.drop=null; S.showArch=false; IS_ADMIN=false; ADMIN_ME=null;
   for(const k of Object.keys(BLOBS)) delete BLOBS[k];
   toast('Déconnecté. Vos autos restent dans votre compte.'); go('garage'); }
 
@@ -961,6 +956,7 @@ function render(){ try{ confPersist(); }catch(e){} try{ document.body.classList.
   else if(s==='settings') app.innerHTML=vSettings();
   else if(s==='admin-cancels') app.innerHTML=vAdminCancels();
   else if(s==='admin-dropoff') app.innerHTML=vAdminDropoff();
+  else if(s==='admin-users') app.innerHTML=vAdminUsers();
   else if(s==='admin-leads') app.innerHTML=vAdminLeads();
   else if(s==='admin-lead') app.innerHTML=vAdminLead();
   else if(s==='profile') app.innerHTML=vProfile();
@@ -1691,8 +1687,8 @@ function garageCard(c){ const st=statusInfo(c); const noArch=!c.archived && hasC
 function vGarage(){ const all=S.cars.slice().sort((a,b)=>b.createdAt-a.createdAt); const cars=all.filter(c=>!c.archived), arch=all.filter(c=>c.archived); const pv=PV.get(); const gf=S.gf||(GROUPS.map(g=>g[0]).find(k=>cars.some(c=>carGroup(c)===k))||'encours'); const shown=cars.filter(c=>carGroup(c)===gf);
   return `${topbar()}
   <div class="wrap garage">
-    ${IS_ADMIN?`<div class="card" style="border-color:var(--acc);gap:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span class="stat info">Mode Super Admin actif</span><span class="small muted">Visible seulement sur cet appareil</span></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="admin-leads" style="width:auto;padding:0 18px">📥 Leads entrants</button><button class="btn sec" data-act="admin-cancels" style="width:auto;padding:0 18px">🛑 Annulations</button><button class="btn sec" data-act="admin-dropoff" style="width:auto;padding:0 18px">📍 Points de dépôt</button><button class="btn sec" data-act="admin-settings" style="width:auto;padding:0 18px">⚙️ Réglages</button></div></div>`:''}
+    ${IS_ADMIN?`<div class="card" style="border-color:var(--acc);gap:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span class="stat info">Mode Super Admin actif</span><span class="small muted">${ADMIN_ME?esc(ADMIN_ME.name||ADMIN_ME.email||fmtCell(ADMIN_ME.phone)):''}</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="admin-leads" style="width:auto;padding:0 18px">📥 Leads entrants</button><button class="btn sec" data-act="admin-cancels" style="width:auto;padding:0 18px">🛑 Annulations</button><button class="btn sec" data-act="admin-dropoff" style="width:auto;padding:0 18px">📍 Points de dépôt</button><button class="btn sec" data-act="admin-settings" style="width:auto;padding:0 18px">⚙️ Réglages</button><button class="btn sec" data-act="admin-users" style="width:auto;padding:0 18px">👤 Super Admins</button></div></div>`:''}
     ${pv&&pv.token?'':`<div class="card"><h3>Retrouvez toutes vos autos</h3><p class="muted small" style="margin:0">Connectez-vous avec votre cellulaire pour voir votre garage sur tous vos appareils.</p><button class="btn sec" data-act="login">Me connecter avec mon cellulaire</button></div>`}
     ${!S.loaded?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement de votre garage…</span></div></div>`:''}
     ${S.loaded&&!cars.length?`<div class="card empty"><h2>${arch.length?'Aucune auto active':'Votre garage est vide'}</h2><p class="muted" style="margin:0">Ajoutez votre auto pour recevoir une offre et suivre sa valeur.</p><button class="btn pri" data-act="start">Ajouter mon auto</button></div>`:''}
@@ -1883,6 +1879,34 @@ function vAdminDropoff(){ const L=DP.items; const act=L.filter(x=>x.active).leng
     ${L.length?`<button class="btn pri big" data-act="dp-save" ${DP.busy?'disabled':''}>${DP.busy?'Enregistrement…':'Enregistrer les points de dépôt'}</button>`:''}
   </div>`; }
 
+/* ============ SUPER ADMIN : LISTE DES SUPER ADMINS (comptes) ============ */
+const AU={busy:false, items:[], err:'', msg:''};
+async function adminUsersApi(body){ const r=await fetch(BASE+'/api/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({error:'HTTP '+r.status})); if(!r.ok) throw new Error(j.error||'erreur'); return j; }
+async function loadAdminUsers(body){ AU.busy=true; AU.err=''; rerender(); try{ AU.items=(await adminUsersApi(body||{action:'admins-list'})).admins||[]; if(body) AU.msg=body.action==='admins-add'?'Super Admin ajouté.':'Super Admin retiré.'; }catch(e){ AU.err=e.message; } AU.busy=false; if(S.screen==='admin-users') rerender(); }
+function vAdminUsers(){ const L=AU.items;
+  return `${topbar('Super Admins','tab-garage')}
+  <div class="wrap">
+    <div class="card"><span class="stat info">Super Admin seulement</span><h2>Super Admins</h2>
+      <p class="muted small" style="margin:0">Un Super Admin se connecte avec son cellulaire (code texto) : il voit alors les outils Super Admin sur tous ses appareils. On le reconnaît par son cellulaire, ou par le courriel de son profil.</p></div>
+    ${AU.busy&&!L.length?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement…</span></div></div>`:''}
+    ${AU.err?`<div class="card"><p class="small" style="margin:0;color:var(--bad)">${esc(AU.err)}</p></div>`:''}
+    ${L.map(a=>`<div class="card" style="flex-direction:row;align-items:center;gap:12px;flex-wrap:wrap">
+      <div class="dp-logo" style="width:44px;height:44px;border-radius:50%">${esc(String(a.name||a.email||'?').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase())}</div>
+      <div style="flex:1;min-width:180px"><b>${esc(a.name||a.email||fmtCell(a.phone))}</b>${a.me?' <span class="stat ok" style="margin-left:6px">Vous</span>':''}
+        <div class="small muted">${[a.email?esc(a.email):'',a.phone?esc(fmtCell(a.phone)):''].filter(Boolean).join(' · ')}</div>
+        <div class="small muted">Ajouté${a.added_by?` par ${esc(a.added_by)}`:''} le ${new Date(a.created_at).toLocaleDateString(LOC(),{day:'numeric',month:'long',year:'numeric'})}</div></div>
+      ${a.me||L.length<=1?'':`<button class="btn ghost" data-act="au-rm" data-id="${esc(a.id)}" style="width:auto;color:var(--bad)">Retirer</button>`}
+    </div>`).join('')}
+    <div class="card"><h3 style="margin:0">Ajouter un Super Admin</h3>
+      <div class="field"><label for="auName">Nom</label><input id="auName" class="inp" maxlength="80" placeholder="ex. Félix Tremblay"></div>
+      <div class="dp-row"><div class="field" style="flex:1;min-width:200px"><label for="auEmail">Courriel</label><input id="auEmail" class="inp" type="email" placeholder="ex. felix@shopicar.com"></div>
+        <div class="field" style="flex:1;min-width:180px"><label for="auPhone">Cellulaire</label><input id="auPhone" class="inp" inputmode="tel" placeholder="ex. 514 555-1234"></div></div>
+      <p class="small muted" style="margin:0">Le cellulaire suffit. Avec seulement un courriel, la personne devient Super Admin quand ce courriel est dans le profil du cellulaire avec lequel elle se connecte.</p>
+      <button class="btn pri" data-act="au-add" ${AU.busy?'disabled':''}>Ajouter</button>
+      ${AU.msg?`<p class="small" style="margin:0;color:var(--ok)">${esc(AU.msg)}</p>`:''}</div>
+  </div>`; }
+
 /* ============ SUPER ADMIN : RÉGLAGES DU PARCOURS RAPIDE (api/settings.js → api/_lib/settings.js) ============ */
 const SET = { data:null, defaults:null, busy:false, msg:'', err:'' };
 const CA={busy:false, items:[], err:'', show:'pending'};
@@ -2024,7 +2048,7 @@ async function saveSettingsUI(settings){ SET.data=settings; SET.busy=true; SET.e
 
 function setTabsH(){ const t=document.querySelector('#tabs .tabs'); if(t) document.documentElement.style.setProperty('--tabs-h', t.offsetHeight+'px'); }
 addEventListener('resize', setTabsH);
-function renderTabs(){ const t=['garage','settings','profile','admin-cancels','admin-dropoff','admin-leads','admin-lead'].includes(S.screen)?'garage':'sell'; const n=S.cars.filter(c=>!c.archived&&c.status==='offre'&&Date.now()<c.expiresAt).length;
+function renderTabs(){ const t=['garage','settings','profile','admin-cancels','admin-dropoff','admin-leads','admin-lead','admin-users'].includes(S.screen)?'garage':'sell'; const n=S.cars.filter(c=>!c.archived&&c.status==='offre'&&Date.now()<c.expiresAt).length;
   $('#tabs').innerHTML=`<nav class="tabs"><div class="in">
    <button class="tab ${t==='sell'?'on':''}" data-act="tab-sell"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 13l2-6a2 2 0 012-1.4h10A2 2 0 0119 7l2 6v5h-3m-12 0H3v-5m3 5a2 2 0 104 0m4 0a2 2 0 104 0M3 13h18"/></svg>Vendre</button>
    <button class="tab ${t==='garage'?'on':''}" data-act="tab-garage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21V9l9-6 9 6v12M7 21v-7h10v7M7 17h10"/></svg>Mon garage${n?`<span class="badge">${n}</span>`:''}</button>
@@ -2121,6 +2145,10 @@ document.addEventListener('click', async e=>{
   else if(a==='cancel-withdraw'){ const c=S.current; if(c.cancelRequest) c.cancelRequest=Object.assign({}, c.cancelRequest, {status:'withdrawn', withdrawnAt:Date.now()}); await Store.save(c); Cloud.flush(c); toast('Demande d\'annulation retirée. Votre dossier continue.'); rerender(); }
   else if(a==='arch-expired'){ const list=S.cars.filter(c=>!c.archived&&carGroup(c)==='expire'); for(const c of list){ c.archived=true; c.archivedAt=Date.now(); await Store.save(c); Cloud.flush(c); } S.gf=null; toast(`${list.length} auto${list.length>1?'s':''} archivée${list.length>1?'s':''}.`); rerender(); }
   else if(a==='admin-cancels'){ if(!IS_ADMIN) return; go('admin-cancels'); loadCancelsUI(); }
+  else if(a==='admin-users'){ if(!IS_ADMIN) return; AU.msg=''; go('admin-users'); loadAdminUsers(); }
+  else if(a==='au-add'){ const name=($('#auName')||{}).value||'', email=($('#auEmail')||{}).value||'', phone=($('#auPhone')||{}).value||'';
+      if(!email.trim()&&!phone.trim()){ toast('Entrez un courriel ou un cellulaire.'); return; } AU.msg=''; loadAdminUsers({action:'admins-add', name, email, phone}); }
+  else if(a==='au-rm'){ if(!confirm('Retirer ce Super Admin?')) return; AU.msg=''; loadAdminUsers({action:'admins-remove', id:el.dataset.id}); }
   else if(a==='admin-dropoff'){ if(!IS_ADMIN) return; go('admin-dropoff'); loadDropoffUI(); }
   else if(a==='dp-add'){ DP.items.push({id:'', company_id:null, nom:'', adresse:'', ville:'', postal:'', tel:'', heures:'', active:true, isNew:true}); DP.msg=''; rerender(); setTimeout(()=>{ const f=document.querySelector(`[data-dp="${DP.items.length-1}:nom"]`); if(f) f.focus(); },50); }
   else if(a==='dp-del'){ const i=+el.dataset.i; if(DP.items[i]&&!DP.items[i].company_id){ DP.items.splice(i,1); rerender(); } }

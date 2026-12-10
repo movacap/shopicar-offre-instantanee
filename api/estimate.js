@@ -1,7 +1,8 @@
 // Estimation du particulier, calculée sur le serveur.
 // Au client : l'offre, l'offre avant ajustements et les ajustements d'état déclarés. Jamais la marge, la valeur wholesale, les frais ni les comparables.
 // Super Admin (en-tête x-admin-key) : en plus, le détail interne (internal).
-import { isAdmin, getMarket } from './_lib/market.js';
+import { getMarket } from './_lib/market.js';
+import { isAdminReq } from './_lib/admin.js';
 import { valuate, clientView, internalView } from './_lib/valuation.js';
 import { fastTrack } from './_lib/eligibility.js';
 import { loadSettings } from './_lib/settings.js';
@@ -32,8 +33,9 @@ export default async function handler(req, res) {
     const out = { ok: true, ...clientView(v), fastTrack: { ok: ft.ok, raison: ft.raison || null } };
     await logValuation({ car_id, vin, vehicle, answers, client: clientView(v), internal: internalView(v),
       fast_track: { ok: ft.ok, raison: ft.raison || null, detail: ft.detail || null }, source, lang });
-    if (isAdmin(req)) out.fastTrackDetail = ft.detail || null;
-    if (isAdmin(req)) out.internal = internalView(v);
+    const admin = await isAdminReq(req);
+    if (admin) out.fastTrackDetail = ft.detail || null;
+    if (admin) out.internal = internalView(v);
     res.setHeader('cache-control', 'no-store');
     return res.status(200).json(out);
   } catch (e) {

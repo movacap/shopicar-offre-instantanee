@@ -4,7 +4,7 @@
 // La liste vient des réglages Super Admin (« Points de dépôt »); à défaut, de api/_lib/dropoff-agents.js.
 import { DROPOFF_AGENTS, DEMO_AGENTS } from './_lib/dropoff-agents.js';
 import { loadSettings, saveSettings } from './_lib/settings.js';
-import { isAdmin } from './_lib/market.js';
+import { isAdminReq } from './_lib/admin.js';
 
 // Super Admin (en-tête x-admin-key ou témoin) :
 //   GET  /api/dropoff?admin=1  → { points } : tous les agents du réseau Shopicar (agent.shopicar.com) + les points ajoutés à la main, avec leur fiche de dépôt
@@ -30,7 +30,7 @@ const CONTACT = ['adresse', 'ville', 'province', 'postal', 'tel', 'email'];
 // Agent du réseau : les coordonnées viennent UNIQUEMENT d'agent.shopicar.com (Distributeurs → Coordonnées)
 function withNetwork(p, a) { const out = { ...p }; if (!a) return out; for (const k of CONTACT) out[k] = a[k] || ''; if (a.logo) out.logo = a.logo; return out; }
 async function adminHandler(req, res) {
-  if (!isAdmin(req)) return res.status(403).json({ error: 'Super Admin seulement' });
+  if (!(await isAdminReq(req))) return res.status(403).json({ error: 'Super Admin seulement' });
   const s = await loadSettings();
   if (req.method === 'POST') {
     const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
