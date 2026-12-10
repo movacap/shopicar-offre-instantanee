@@ -1978,7 +1978,8 @@ function bindInputs(){
 
 document.addEventListener('click', async e=>{
   const el=e.target.closest('[data-act]'); if(!el) return; const a=el.dataset.act;
-  if(a==='home'||a==='tab-sell'){ go('home'); }
+  if(a==='home'){ go('home'); }
+  else if(a==='tab-sell'){ if(PARTNER){ go('home'); return; } S.draft=newDraft(); S.step=0; S.wiz=false; go('vin'); } // onglet Vendre : écran du NIV (…/niv, …/vin)
   else if(a==='tab-garage'){ go('garage'); if(!S.loaded) loadGarage(); else setTimeout(()=>syncGarage(false).then(()=>{ if(S.screen==='garage') rerender(); }),0); } // garage déjà en mémoire : affichage immédiat, synchro en arrière-plan
   else if(a==='admin-settings'){ if(!IS_ADMIN) return; go('settings'); loadSettingsUI(); }
   else if(a==='set-save'){ if(!IS_ADMIN) return; saveSettingsUI(readSettingsForm()); }
@@ -2646,7 +2647,10 @@ async function openFromLink(){ const tok=new URLSearchParams(location.search).ge
       S.cars.push(c); await Store.save(c);
     }catch(e){ toast('Ce lien n\'est plus valide.'); return; } }
   S.current=c; await pollLead(c); go(screenFor(c)); }
-applyLang(); if(PARTNER){ S.draft=newDraft(); S.wiz=true; S.wi=-1; S.step=0; S.screen='wiz'; loadPartner(); } else { const sec=sectionFromPath(); if(sec==='garage') S.screen='garage'; else if(sec==='vin'){ S.draft=newDraft(); S.step=0; S.screen='vin'; } } render(); loadGarage(); initAdmin(); openFromLink();
+applyLang(); if(PARTNER){ S.draft=newDraft(); S.wiz=true; S.wi=-1; S.step=0; S.screen='wiz'; loadPartner(); } else { const sec=sectionFromPath();
+    // Par défaut : Mon garage (…/mon-garage, …/my-garage). Arrivée par un QR ou une campagne sur …/garage/ : directement l'écran du NIV.
+    const fromAd=/[?&](qr|utm_source)=/.test(location.search);
+    if(sec==='vin' || (!sec && fromAd)){ S.draft=newDraft(); S.step=0; S.screen='vin'; } else S.screen='garage'; } render(); loadGarage(); initAdmin(); openFromLink();
 </script>
 </body>
 </html>
