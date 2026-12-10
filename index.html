@@ -268,6 +268,9 @@ ul.clean.warnl li:before{background:#000}
 .sheet .bd{padding:16px 18px calc(18px + env(safe-area-inset-bottom));overflow:auto;display:flex;flex-direction:column;gap:14px}
 .sheet .bd>*{flex-shrink:0} /* contenu plus haut que la fenêtre : défile au lieu de se chevaucher */
 #jbd{flex:1 1 auto;min-height:0}
+/* Réponses à cocher de Julia : toujours visibles au-dessus du champ (jamais cachées sous la conversation) */
+.jchoices{flex:none;max-height:42%;overflow:auto;padding:10px 16px 0;background:#fff;border-top:1px solid var(--line)}
+.jchoices .chips{gap:8px}
 .x{border:0;background:var(--soft);width:34px;height:34px;border-radius:50%;font-size:18px}
 .chat{display:flex;flex-direction:column;gap:8px;min-height:240px}
 .msg{max-width:82%;padding:10px 13px;border-radius:18px;font-size:15px;white-space:pre-wrap}
@@ -2493,8 +2496,8 @@ function openJulia(prefill){ if(!S.chat.length) S.chat.push({role:'assistant',co
   renderJulia(); if(prefill){ $('#jin').value=prefill; sendJulia(); } }
 function renderJulia(typing){ $('#modal').innerHTML=`<div class="sheet-bg" data-act="close"><div class="sheet" style="height:86%">
   <div class="hd"><div style="display:flex;gap:10px;align-items:center"><div class="julia-av">J</div><div><b>Julia</b><div class="muted small">Shopicar · répond par texto</div></div></div><button class="x" data-act="close" aria-label="Fermer">×</button></div>
-  <div class="bd" id="jbd"><div class="chat">${S.chat.map(m=>m.ji?`<div class="msg j">${jiBubble(m.ji)}</div>`:`<div class="msg ${m.role==='user'?'u':'j'}">${esc(m.content)}</div>`).join('')}${typing?'<div class="msg j"><span class="spin" style="display:inline-block;width:16px;height:16px;border-width:2px"></span></div>':''}</div>
-  ${typing?'':jiChips()}</div>
+  <div class="bd" id="jbd"><div class="chat">${S.chat.map(m=>m.ji?`<div class="msg j">${jiBubble(m.ji)}</div>`:`<div class="msg ${m.role==='user'?'u':'j'}">${esc(m.content)}</div>`).join('')}${typing?'<div class="msg j"><span class="spin" style="display:inline-block;width:16px;height:16px;border-width:2px"></span></div>':''}</div></div>
+  ${typing?'':(()=>{ const c=jiChips(); return c?`<div class="jchoices">${c}</div>`:''; })()}
   <div class="chatbar"><input id="jin" class="inp" placeholder="${esc(jiPlaceholder())}" autocomplete="off" ${JI&&JI.cur&&/^(number|tel|email)$/.test(jiType(JI.cur))?'inputmode="'+({tel:'tel',email:'email'}[jiType(JI.cur)]||'numeric')+'"':''}>${SR?`<button class="btn sec mic ${micOn?'on':''}" data-act="julia-mic" aria-label="${micOn?'Arrêter la dictée':'Parler au lieu d\'écrire'}" title="${micOn?'Arrêter la dictée':'Parler au lieu d\'écrire'}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>`:''}<button class="btn pri" data-act="julia-send">Envoyer</button></div></div></div>`;
   const b=$('#jbd'); b.scrollTop=b.scrollHeight; const i=$('#jin'); if(i && JI && JI.cur && !/^(single|multi)$/.test(jiType(JI.cur))) setTimeout(()=>i.focus(),30); }
 let jBusy=false;
