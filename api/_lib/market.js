@@ -211,6 +211,6 @@ export async function getMarket({ vin, vehicle = {}, km }) {
 
 /* Super Admin : clé dans le témoin HttpOnly sc_ak (posé par api/verify, action « admin ») ou, pour les outils, dans l'en-tête x-admin-key.
    Comparée par son hash SHA-256. */
-export const ADMIN_HASH = '764cbe90fec6987e00d7f9e28429e9530cdfa4af07e9269e3eddca939837598e';
+export const ADMIN_HASH = 'e0ac910f1d6830f6ffd95ad74b286386e4b12f6c4f63fabd4d61fbfdb1e7f6d4';
 export const adminKeyOk = (k) => !!k && createHash('sha256').update(String(k)).digest('hex') === ADMIN_HASH;
 export const isAdmin = (req) => adminKeyOk(req.headers['x-admin-key']) || adminKeyOk(readCookie(req, AK_COOKIE));
