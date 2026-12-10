@@ -1442,7 +1442,7 @@ function pickupApi(c){ const pk=c.pickup||{};
     where: !drop?pk.adresse:ag?['Dépôt chez '+ag.nom, ag.adresse, [ag.ville, ag.postal].filter(Boolean).join(' ')].filter(Boolean).join(', '):'Dépôt chez un agent Shopicar (à confirmer)',
     // Détail structuré pour la section « Rendez-vous » de la fiche dans desk
     detail:{ type:drop?'depot':'cueillette', date:pk.date||null, slot:pk.slot||null, adresse:drop?null:(pk.adresse||null),
-      agent:ag?{ nom:ag.nom||'', adresse:ag.adresse||'', ville:ag.ville||'', postal:ag.postal||'', tel:ag.tel||'', heures:ag.heures||'' }:null } }; }
+      agent:ag?{ nom:ag.nom||'', adresse:ag.adresse||'', ville:ag.ville||'', province:ag.province||'', postal:ag.postal||'', tel:ag.tel||'', email:ag.email||'', heures:ag.heures||'' }:null } }; }
 /* Parcours rapide : le rendez-vous choisi avant la validation est encore à venir → l'acceptation le confirme directement. */
 const prepReady = c => (c.search||{}).intent==='initial' && !!c.prepSentAt && pickupOk(c) && (c.pickup||{}).date > todayIso();
 function validationListHTML(c){ const fin=c.answers.finance!=='Payée au complet'; return `<ul class="clean warnl small" style="margin:0">
@@ -1546,7 +1546,7 @@ function dropState(c){ const postal=dropPostal(c);
       if(S.screen==='accept'||S.screen==='prep') rerender(); }); }
   return S.drop; }
 const mapsUrl = q => 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q);
-const agentAddr = a => a.demo ? `${a.ville} (${a.postal})` : a.adresse ? `${a.adresse}, ${a.ville||''} ${a.postal||''}`.replace(/\s+/g,' ').replace(/, $/,'').trim() : `${a.ville?a.ville+' · ':''}adresse confirmée avant le rendez-vous`;
+const agentAddr = a => a.demo ? `${a.ville} (${a.postal})` : a.adresse ? `${a.adresse}, ${a.ville||''}${a.province?' ('+a.province+')':''} ${a.postal||''}`.replace(/\s+/g,' ').replace(/, $/,'').trim() : `${a.ville?a.ville+' · ':''}adresse confirmée avant le rendez-vous`;
 function dropPickerHTML(c, dr){ const pk=c.pickup||{}; const postal=dropPostal(c);
   const postalForm = `<div class="row" style="margin-top:10px"><input id="dropPostal" class="inp" value="${esc(postal)}" placeholder="Votre code postal" maxlength="7" style="flex:2"><button class="btn sec" data-act="drop-postal" style="flex:1">Chercher</button></div>`;
   if(!postal) return postalForm;

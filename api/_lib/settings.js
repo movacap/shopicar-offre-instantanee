@@ -91,7 +91,7 @@ export function sanitizeDropoff(list) {
     let id = company_id || (nom + '-' + postal).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'agent';
     while (seen.has(id)) id += '-2'; seen.add(id);
     const logo = /^https:\/\//.test(String(a.logo || '')) ? String(a.logo).slice(0, 500) : null;
-    out.push({ id, company_id, logo, nom, adresse, ville, postal, tel: txt(a.tel, 30), heures: txt(a.heures, 120), active: a.active === undefined ? !!adresse : !!a.active }); // actif même si l'adresse est encore à compléter (le client voit alors « adresse confirmée avant le rendez-vous »)
+    out.push({ id, company_id, logo, nom, adresse, ville, province: txt(a.province, 2).toUpperCase(), postal, tel: txt(a.tel, 30), email: txt(a.email, 120), heures: txt(a.heures, 120), active: a.active === undefined ? !!adresse : !!a.active }); // actif même si l'adresse est encore à compléter (le client voit alors « adresse confirmée avant le rendez-vous »)
   }
   return out;
 }

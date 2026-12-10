@@ -10,11 +10,24 @@ import { isAdmin } from './_lib/market.js';
 //   GET  /api/dropoff?admin=1  → { points } : tous les agents du réseau Shopicar (agent.shopicar.com) + les points ajoutés à la main, avec leur fiche de dépôt
 //   POST /api/dropoff { points } → enregistre la liste (réglages Super Admin, Vercel Blob)
 const FN = 'https://mffgahqikvvqdhblfrfn.supabase.co/functions/v1/shopicar-lead';
+// Coordonnées officielles des distributeurs : saisies dans agent.shopicar.com (Distributeurs → Coordonnées),
+// lues par la fonction publique shopicar_dropoff_points() (clé publique Supabase 360Inspek). Cache 5 min.
+const INSPEK = 'https://mffgahqikvvqdhblfrfn.supabase.co';
+const INSPEK_KEY = 'sb_publishable_fiZkfGOyJBik7z0s9fIreQ_eA_sbfXx';
+let netCache = null, netAt = 0;
 async function networkAgents() {
-  const secret = process.env.SHOPICAR_LEAD_SECRET; if (!secret) return [];
+  if (netCache && Date.now() - netAt < 5 * 60e3) return netCache;
+  try {
+    const r = await fetch(`${INSPEK}/rest/v1/rpc/shopicar_dropoff_points`, { method: 'POST', headers: { apikey: INSPEK_KEY, authorization: `Bearer ${INSPEK_KEY}`, 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(8000) });
+    const j = await r.json(); if (r.ok && Array.isArray(j)) { netCache = j; netAt = Date.now(); return j; }
+  } catch {}
+  const secret = process.env.SHOPICAR_LEAD_SECRET; if (!secret) return netCache || [];
   const r = await fetch(FN, { method: 'POST', headers: { 'content-type': 'application/json', 'x-lead-secret': secret }, body: JSON.stringify({ action: 'partners-list' }), signal: AbortSignal.timeout(10000) });
-  const j = await r.json().catch(() => ({})); return Array.isArray(j.agents) ? j.agents : [];
+  const j = await r.json().catch(() => ({})); return Array.isArray(j.agents) ? j.agents : (netCache || []);
 }
+const CONTACT = ['adresse', 'ville', 'province', 'postal', 'tel', 'email'];
+/** Fiche de dépôt + coordonnées d'agent.shopicar.com (elles ont priorité dès qu'elles sont remplies). */
+function withNetwork(p, a) { const out = { ...p }; if (!a) return out; for (const k of CONTACT) if (a[k]) out[k] = a[k]; if (a.logo) out.logo = a.logo; return out; }
 async function adminHandler(req, res) {
   if (!isAdmin(req)) return res.status(403).json({ error: 'Super Admin seulement' });
   const s = await loadSettings();
@@ -27,7 +40,7 @@ async function adminHandler(req, res) {
   const saved = s.dropoff || [];
   const points = [
     ...net.map((a) => { const p = saved.find((x) => x.company_id === a.company_id) || {};
-      return { id: a.company_id, company_id: a.company_id, nom: p.nom || a.nom, logo: a.logo || p.logo || null, adresse: p.adresse || '', ville: p.ville || '', postal: p.postal || '', tel: p.tel || '', heures: p.heures || '', active: !!p.active }; }),
+      return withNetwork({ id: a.company_id, company_id: a.company_id, nom: p.nom || a.nom, logo: a.logo || p.logo || null, adresse: p.adresse || '', ville: p.ville || '', province: p.province || '', postal: p.postal || '', tel: p.tel || '', email: p.email || '', heures: p.heures || '', active: !!p.active, fromAgent: !!(a.adresse || a.tel || a.email) }, a); }),
     ...saved.filter((x) => !x.company_id || !net.some((a) => a.company_id === x.company_id)),
   ];
   return res.status(200).json({ ok: true, points, network: net.length });
@@ -48,7 +61,8 @@ export default async function handler(req, res) {
     try { return await adminHandler(req, res); } catch (e) { return res.status(e.status || 500).json({ error: e?.message || 'erreur' }); }
   }
   const here = FSA[fsaOf(req.query.postal)];
-  const fromAdmin = await loadSettings().then((s) => (s.dropoff || []).filter((a) => a.active)).catch(() => []);
+  const net = await networkAgents().catch(() => []);
+  const fromAdmin = await loadSettings().then((s) => (s.dropoff || []).filter((a) => a.active).map((p) => withNetwork(p, p.company_id && net.find((a) => a.company_id === p.company_id)))).catch(() => []);
   const reseau = fromAdmin.length ? fromAdmin : DROPOFF_AGENTS;
   const list = reseau.length ? reseau : req.query.demo === '1' ? DEMO_AGENTS : [];
   const source = reseau.length ? 'reseau' : list.length ? 'demo' : 'aucun';
