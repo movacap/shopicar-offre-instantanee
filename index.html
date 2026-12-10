@@ -44,8 +44,9 @@ body.partner .shd-brand{min-width:0}
 .shd-logo{display:flex;align-items:center}.shd-logo img{height:32px;width:auto;display:block}
 .shd-brand{display:flex;align-items:center;gap:16px;min-width:0}
 .shd-sep{width:1px;height:28px;background:#d1d5db}
-.shd-plogo{height:40px;width:auto;max-width:200px;object-fit:contain;display:block}
-@media (max-width:520px){ body.partner .shd-logo img{height:22px} body.partner .shd-plogo{height:30px;max-width:104px} body.partner .shd-brand{gap:10px} body.partner .shd-sep{height:22px} body.partner .shd-rt{gap:10px} }
+.shd-plogo{height:56px;width:auto;max-width:280px;object-fit:contain;display:block}
+.shd-lang .ln-short{display:none}
+@media (max-width:520px){ body.partner .shd-lang .ln-full{display:none} body.partner .shd-lang .ln-short{display:inline;font-weight:600} body.partner .shd-logo img{height:22px} body.partner .shd-plogo{height:46px;max-width:44vw} body.partner .shd-brand{gap:10px} body.partner .shd-sep{height:22px} body.partner .shd-rt{gap:10px} }
 .shd .shd-garage{font-size:20px;font-weight:600;color:#111827;letter-spacing:-.01em;white-space:nowrap}
 @media (max-width:420px){ .shd-logo img{height:26px} .shd .shd-garage{font-size:17px} .shd-brand{gap:12px} .shd-sep{height:22px} }
 .shd-rt{display:flex;align-items:center;gap:16px}
@@ -557,7 +558,7 @@ function renderSiteHeader(){ const el=document.getElementById('site-hd'); if(!el
   el.innerHTML=`<div class="shd-in">
   <div class="shd-brand"><a href="${n.home[0]}" title="${n.home[1]}" class="shd-logo"><img src="${BASE}/shopicar-logo-black.png" alt="Shopicar Logo"></a>
     <span class="shd-sep" aria-hidden="true"></span>${PARTNER ? (PARTNER.logo ? `<img class="shd-plogo" src="${esc(PARTNER.logo)}" alt="${esc(PARTNER.name||'')}">` : `<span class="shd-garage">${esc(PARTNER.name||'')}</span>`) : `<a href="${sectionUrl('garage')}" class="shd-garage" data-act="tab-garage">${EN()?'My garage':'Mon garage'}</a>`}</div>
-  <div class="shd-rt">${profileBtn()}<a href="/${other}/garage/" class="shd-lang" data-act="lang" data-lang="${other}" hreflang="${EN()?'fr-CA':'en-CA'}">${n.other}</a></div>
+  <div class="shd-rt">${profileBtn()}<a href="/${other}/garage/" class="shd-lang" data-act="lang" data-lang="${other}" hreflang="${EN()?'fr-CA':'en-CA'}"><span class="ln-full">${n.other}</span><span class="ln-short">${EN()?'FR':'EN'}</span></a></div>
   </div>`; }
 document.addEventListener('click', e=>{ if(e.target.closest('.shd-garage')) e.preventDefault(); }, true); // « Mon garage » : ouvre l'onglet sans recharger
 /* Adresses directes des sections (conventions du site : chemin traduit) : /fr-ca/garage/mon-garage, /en-ca/garage/my-garage,
