@@ -2,7 +2,7 @@
 // Adresses publiques : https://www.shopicar.com/fr-ca/garage et /en-ca/garage (le site principal relaie ces chemins vers ce projet
 // par une réécriture Vercel). La langue vient de l'adresse; /garage sans langue et la racine vont en français (fr-ca).
 // Le mot de passe n'est pas dans le code : seulement son empreinte SHA-256. Après la bonne saisie, un témoin d'un an garde l'accès sur l'appareil.
-// Pour retirer la protection : supprimer la partie « mot de passe » ci-dessous ET vider DEMO_DEFAULT_HOSTS dans index.html.
+// Production publique depuis déc. 2026 : OPEN_HOSTS passe sans mot de passe, et la démo n'est plus active par défaut en production.
 //
 // Anciennes adresses ai.shopicar.com (textos, QR, favoris) : avec GARAGE_REDIRECT=1 dans Vercel, toute page ouverte sur ai.shopicar.com
 // est renvoyée (308) vers https://www.shopicar.com/fr-ca/garage avec le même chemin et les mêmes paramètres (?o=, ?qr=, utm_…).
@@ -12,6 +12,8 @@ const LANGS = ['fr-ca', 'en-ca'];
 const DEFAULT_LANG = 'fr-ca';
 const PUBLIC_ORIGIN = 'https://www.shopicar.com';
 const LEGACY_HOSTS = new Set(['ai.shopicar.com']);
+// Hôtes publics sans mot de passe : l'origine de production du relais (www.shopicar.com/…/garage) et les anciennes adresses
+const OPEN_HOSTS = new Set(['garage-origin.shopicar.com', 'ai.shopicar.com', 'www.shopicar.com', 'shopicar.com']);
 
 export const config = { matcher: ['/((?!favicon.png|logo-blanc.png|shopicar-logo-black.png|(?:en-ca|fr-ca)/garage/(?:favicon.png|logo-blanc.png|shopicar-logo-black.png)).*)'] };
 
@@ -74,6 +76,8 @@ export default async function middleware(req) {
     for (const l of LANGS) headers.append('set-cookie', `${COOKIE}=${tok}; Path=/${l}/garage; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`);
     return new Response(null, { status: 303, headers });
   }
+  // Production ouverte au public (déc. 2026) : plus de mot de passe ; le staging et les aperçus restent protégés.
+  if (OPEN_HOSTS.has(host)) return;
   const has = (req.headers.get('cookie') || '').split(/;\s*/).some((c) => c === `${COOKIE}=${tok}`);
   if (has) return; // accès accordé : la requête continue normalement
   if (url.pathname.includes('/api/')) return new Response(JSON.stringify({ error: L === 'en-ca' ? 'Private access' : 'Accès privé' }), { status: 401, headers: { 'content-type': 'application/json', ...PRIVATE } });
