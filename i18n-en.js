@@ -2,6 +2,11 @@
    exact : texte français → anglais. rules : gabarits avec parties variables ($1, $2…). Régénérer avec i18n/build.py. */
 window.I18N_EN = {
 "exact": {
+"Votre rendez-vous est choisi. Il ne reste qu'une petite étape : vos documents. Les photos sont facultatives.": "Your appointment is booked. Just one small step left: your documents. Photos are optional.",
+"Vos photos (facultatif)": "Your photos (optional)",
+"Ajoutez des photos de votre auto si vous le souhaitez : elles accélèrent la validation.": "Add photos of your car if you like: they speed up validation.",
+"Facultatif": "Optional",
+"Complétez vos documents et votre rendez-vous avant d'envoyer votre dossier.": "Complete your documents and appointment before sending your file.",
 "Offre annulée": "Offer cancelled",
 "Votre offre a été annulée": "Your offer has been cancelled",
 "Obtenir une nouvelle offre": "Get a new offer",

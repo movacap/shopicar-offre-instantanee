@@ -1507,7 +1507,7 @@ function vPrep(){ const c=S.current; if(!c) return vGarage();
   // 1re étape après l'acceptation : le rendez-vous (puis félicitations + 2 étapes : photos et documents)
   if(c.status==='annulee') return vCancelled(c);
   if((!c.prepRdvAt && !c.prepSentAt) || S.rdvEdit===c.id) return vPrepRdv(c, locked, bon);
-  const p1=photosDone(c), p2=docsOk(c,true), p3=pickupOk(c); const done=[p1,p2].filter(Boolean).length; const isDrop=(c.pickup||{}).lieu===PK_DROP;
+  const p1=photosDone(c), p2=docsOk(c,true), p3=pickupOk(c); const done=p2?1:0; const isDrop=(c.pickup||{}).lieu===PK_DROP; // photos facultatives : seuls les documents sont requis
   const head=(n,ok,t,sub,lock)=>`<div class="stp-h"><span class="stp-n ${ok?'ok':''}" style="${lock&&!ok?'background:#d4d4d4':''}">${ok?'✓':n}</span><div style="flex:1"><h2>${t}</h2><p class="small muted" style="margin:2px 0 0">${sub}</p></div><span class="stp-s ${ok?'ok':''}">${ok?'Complété':lock?'À venir':'À faire'}</span></div>`;
   const wait=t=>`<p class="small muted" style="margin:0">${t}</p>`;
   return `${topbar('Prochaines étapes',locked?'tab-garage':'prep-back')}
@@ -1515,19 +1515,19 @@ function vPrep(){ const c=S.current; if(!c) return vGarage();
     ${vehHead(c)}
     ${S.celebrate===c.id?`<div class="congrats" role="status"><div class="cf" aria-hidden="true">${Array.from({length:14},(_,i)=>`<i style="--x:${(i*37)%100}%;--d:${(i%5)*0.12}s;--c:${['#0090FF','#ffc53d','#0a0a0a','#66a9f3'][i%4]}"></i>`).join('')}</div>
       <div class="ck"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>
-      <div><b>Félicitations! Vous avez accepté l'offre${bon?` de ${nbsp(money(c.estimate+bon))}`:''}.</b><span>Votre rendez-vous est choisi. Il ne reste que 2 petites étapes : vos photos et vos documents.</span></div></div>`:''}
+      <div><b>Félicitations! Vous avez accepté l'offre${bon?` de ${nbsp(money(c.estimate+bon))}`:''}.</b><span>Votre rendez-vous est choisi. Il ne reste qu'une petite étape : vos documents. Les photos sont facultatives.</span></div></div>`:''}
     <div class="acc-card"><div class="acc-top"><span>Offre acceptée</span><b class="num">${nbsp(money(c.estimate+(locked?bon:0)))}</b></div>
       ${locked&&bon?`<div class="acc-bon"><span>✓ Boni 24 h inclus <em>(offre de ${nbsp(money(c.estimate))})</em></span><b class="num">+${nbsp(money(bon))}</b></div>`:''}${confHTML(c)}</div>
     <div class="card stp ok rdv-done"><div class="stp-h"><span class="stp-n ok">✓</span><div style="flex:1;min-width:0"><h2>${isDrop?'Votre rendez-vous de dépôt':'Votre rendez-vous'}</h2><p class="small" style="margin:2px 0 0">${p3?esc(pickupLabel(c)):'À préciser'}</p></div>${c.prepSentAt?'':`<button class="btn sec" data-act="prep-rdv-edit" style="flex:0 0 auto;width:auto;padding:8px 14px;min-height:0;font-size:14px">Modifier</button>`}</div></div>
-    <div><h2 style="font-size:20px">${done<2?`Plus que ${2-done} étape${2-done>1?'s':''}`:'Votre dossier est complet!'}</h2>
-      <div class="stp-prog"><i style="width:${Math.round(done*100/2)}%"></i></div><p class="small muted" style="margin:6px 0 0">${done}/2 complétées · environ 5 minutes</p></div>
-    ${photoSlotsHTML(c, head(1,p1,'Vos photos','6 photos de votre auto'))}
-    <div class="card stp ${p2?'ok':''}" id="docsAsk">${head(2,p2,'Vos documents','Prenez une photo claire de chaque document.',!p1)}
-      ${p1||p2?docsHTML(c,true):wait('Ajoutez d\'abord vos photos.')}</div>
+    <div><h2 style="font-size:20px">${done<1?'Plus qu\'une étape':'Votre dossier est complet!'}</h2>
+      <div class="stp-prog"><i style="width:${done*100}%"></i></div><p class="small muted" style="margin:6px 0 0">${done}/1 complétée · environ 2 minutes</p></div>
+    <div class="card stp ${p2?'ok':''}" id="docsAsk">${head(1,p2,'Vos documents','Prenez une photo claire de chaque document.')}
+      ${docsHTML(c,true)}</div>
+    ${photoSlotsHTML(c, head(2,p1,'Vos photos (facultatif)','Ajoutez des photos de votre auto si vous le souhaitez : elles accélèrent la validation.').replace(/<span class="stp-s[^>]*>[^<]*<\/span>/,p1?'<span class="stp-s ok">Complété</span>':'<span class="stp-s">Facultatif</span>'))}
     ${c.prepSentAt?`<div class="card stp">${head(3,false,'Validation du dossier','Nous vérifions que vos photos et vos documents sont conformes, puis nous vous confirmons votre offre ferme.').replace(/<span class="stp-s[^>]*>[^<]*<\/span>/,'')}
       ${validationListHTML(c)}</div>`:''}
-    <button class="btn pri big" data-act="prep-send" ${p1&&p2&&p3?'':'disabled'}>Envoyer le dossier</button>
-    ${done<2?`<p class="muted small" style="text-align:center;margin:-4px 0 0">Il ne vous reste que : ${[!p1&&'la prise de vos photos',!p2&&'vos documents'].filter(Boolean).join(' et ')}.</p>`:''}
+    <button class="btn pri big" data-act="prep-send" ${p2&&p3?'':'disabled'}>Envoyer le dossier</button>
+    ${!p2?`<p class="muted small" style="text-align:center;margin:-4px 0 0">Il ne vous reste que vos documents.</p>`:''}
     <div class="row"><button class="btn sec" data-act="conseiller">Parler à un conseiller</button><button class="btn sec" data-act="julia">Discuter avec Julia</button></div>
     ${locked?'':`<button class="btn ghost" data-act="prep-back">Revenir à mon offre initiale</button>`}
     ${locked?cancelBoxHTML(c):''}
@@ -2190,7 +2190,7 @@ document.addEventListener('click', async e=>{
   else if(a==='est-change'){ const c=S.current; c.estFb=null; c.estAsk=false; await Store.save(c); rerender(); }
   else if(a==='refuse-undo'){ const c=S.current; c.refused=false; delete c.refusedAt; c.status='estimation'; await Store.save(c); rerender(); }
   else if(a==='prep-back'){ const c=S.current; if(c.initialAcceptedAt){ go('garage'); return; } c.prep=false; await Store.save(c); go('estimate'); }
-  else if(a==='prep-send'){ const c=S.current; if(!(photosDone(c)&&docsOk(c,true)&&pickupOk(c))){ toast('Complétez vos photos, vos documents et votre rendez-vous avant d\'envoyer votre dossier.'); return; } startSearch(c, 'initial'); }
+  else if(a==='prep-send'){ const c=S.current; if(!(docsOk(c,true)&&pickupOk(c))){ toast('Complétez vos documents et votre rendez-vous avant d\'envoyer votre dossier.'); return; } startSearch(c, 'initial'); }
   else if(a==='want-more'){ openMoreModal(); }
   else if(a==='more-keep'){ $('#modal').innerHTML=''; const b=document.querySelector('[data-act="initial-ok"]'); if(b){ b.scrollIntoView({behavior:'smooth',block:'center'}); b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse'); } }
   else if(a==='more-go'){ $('#modal').innerHTML=''; S.current.wantMore=true; await Store.save(S.current); rerender(); setTimeout(()=>{ const w=$('#bestBox'); if(w){ w.scrollIntoView({behavior:'smooth',block:'start'}); $('#wishIn')?.focus({preventScroll:true}); } },50); }
