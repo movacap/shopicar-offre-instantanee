@@ -2,6 +2,7 @@
    exact : texte français → anglais. rules : gabarits avec parties variables ($1, $2…). Régénérer avec i18n/build.py. */
 window.I18N_EN = {
 "exact": {
+"Offre déjà acceptée sur un autre appareil.": "Offer already accepted on another device.",
 "Ensuite, il ne restera que vos documents.": "Then only your documents will remain.",
 "Votre rendez-vous est choisi. Il ne reste qu'une petite étape : vos documents.": "Your appointment is booked. Just one small step left: your documents.",
 "Plus qu'une étape": "Just one step left",
