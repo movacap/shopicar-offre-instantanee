@@ -1533,7 +1533,7 @@ function dropState(c){ const postal=dropPostal(c);
       if(S.screen==='accept'||S.screen==='prep') rerender(); }); }
   return S.drop; }
 const mapsUrl = q => 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q);
-const agentAddr = a => a.demo ? `${a.ville} (${a.postal})` : `${a.adresse}, ${a.ville} ${a.postal||''}`.trim();
+const agentAddr = a => a.demo ? `${a.ville} (${a.postal})` : a.adresse ? `${a.adresse}, ${a.ville||''} ${a.postal||''}`.replace(/\s+/g,' ').replace(/, $/,'').trim() : `${a.ville?a.ville+' · ':''}adresse confirmée avant le rendez-vous`;
 function dropPickerHTML(c, dr){ const pk=c.pickup||{}; const postal=dropPostal(c);
   const postalForm = `<div class="row" style="margin-top:10px"><input id="dropPostal" class="inp" value="${esc(postal)}" placeholder="Votre code postal" maxlength="7" style="flex:2"><button class="btn sec" data-act="drop-postal" style="flex:1">Chercher</button></div>`;
   if(!postal) return postalForm;
@@ -1546,7 +1546,7 @@ function dropPickerHTML(c, dr){ const pk=c.pickup||{}; const postal=dropPostal(c
       return `<button class="chip ${on?'on':''}" data-act="pk-agent" data-v="${esc(a.id)}" style="border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:flex-start;width:100%">
         <span style="font-size:18px;line-height:1.2">${on?'✓':'📍'}</span><span style="flex:1;min-width:0"><b>${esc(a.nom)}</b>${i===0?` <small style="opacity:.75">· le plus près</small>`:''}<br>
         <small style="opacity:.8">${esc(agentAddr(a))}${a.km==null?'':` · ${a.km<1?'moins de 1':a.km} km`}</small>${a.tel?`<br><small style="opacity:.7">${esc(a.tel)}</small>`:''}${a.heures?`<br><small style="opacity:.7">${esc(a.heures)}</small>`:''}</span></button>`; }).join('')}</div>
-    ${pk.agent?`<a class="btn ghost" style="padding:8px 0 0" target="_blank" rel="noopener" href="${mapsUrl(pk.agent.demo?pk.agent.ville+' '+pk.agent.postal:agentAddr(pk.agent))}">Voir l'itinéraire</a>`:''}`; }
+    ${pk.agent&&(pk.agent.adresse||pk.agent.demo)?`<a class="btn ghost" style="padding:8px 0 0" target="_blank" rel="noopener" href="${mapsUrl(pk.agent.demo?pk.agent.ville+' '+pk.agent.postal:agentAddr(pk.agent))}">Voir l'itinéraire</a>`:''}`; }
 /* Annulation demandée par le client : reste en attente jusqu'à la décision d'un acheteur Shopicar (Super Admin) */
 const cancelPending = c => !!(c.cancelRequest && c.cancelRequest.status==='pending') && c.status!=='annulee';
 const CANCEL_REASONS=['J\'ai vendu mon véhicule ailleurs','J\'ai reçu une meilleure offre','Je garde mon véhicule','Autre raison'];
@@ -1587,7 +1587,7 @@ function downloadIcs(c){ const ev=pickupEvent(c); if(!ev) return; const x=s=>Str
   const url=URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'})); const l=document.createElement('a'); l.href=url; l.download='shopicar-rendez-vous.ics'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(url),4000); }
 function pickupCardHTML(c, tag){ const pk=c.pickup||{}; const ev=pickupEvent(c); if(!ev) return ''; const drop=pk.lieu===PK_DROP; const a=pk.agent;
   const line=(i,t,sub)=>`<div style="display:flex;gap:12px;align-items:flex-start"><span style="font-size:18px;width:22px;text-align:center">${i}</span><div style="flex:1;min-width:0"><b>${t}</b>${sub?`<div class="muted small">${sub}</div>`:''}</div></div>`;
-  const mapQ = drop ? (a ? (a.demo ? a.ville+' '+a.postal : agentAddr(a)) : '') : (pk.adresse||'');
+  const mapQ = drop ? (a ? (a.demo ? a.ville+' '+a.postal : a.adresse ? agentAddr(a) : '') : '') : (pk.adresse||'');
   return `<div class="card">
     <span class="stat info">${tag||(drop?'Dépôt planifié':'Cueillette planifiée')}</span>
     ${line('📅', ev.label.charAt(0).toUpperCase()+ev.label.slice(1), drop?'Présentez-vous pendant cette plage':'Nous arrivons pendant cette plage')}
@@ -1773,8 +1773,8 @@ async function saveDropoffUI(){ const bad=DP.items.find(x=>!String(x.nom||'').tr
     DP.busy=false; await loadDropoffUI(); DP.msg='Points de dépôt enregistrés. Les clients les voient tout de suite.'; if(SET.data) SET.data.dropoff=j.points; }
   catch(e){ DP.err=e.message; DP.busy=false; }
   if(S.screen==='admin-dropoff') rerender(); }
-const dpStatus = it => (it.active&&String(it.adresse||'').trim()) ? `<span class="stat ok dp-st">Actif</span>` : `<span class="stat warn dp-st">${String(it.adresse||'').trim()?'Inactif':'Adresse manquante'}</span>`;
-function vAdminDropoff(){ const L=DP.items; const act=L.filter(x=>x.active&&String(x.adresse||'').trim()).length;
+const dpStatus = it => it.active ? `<span class="stat ok dp-st">${String(it.adresse||'').trim()?'Actif':'Actif · adresse à compléter'}</span>` : `<span class="stat warn dp-st">Inactif</span>`;
+function vAdminDropoff(){ const L=DP.items; const act=L.filter(x=>x.active).length;
   const f=(i,k,label,ph,w)=>`<div class="field" style="flex:${w||1};min-width:140px"><label class="small" for="dp${i}${k}">${label}</label><input id="dp${i}${k}" class="inp" data-dp="${i}:${k}" value="${esc(L[i][k]||'')}" placeholder="${esc(ph||'')}" ${k==='postal'?'autocapitalize="characters" maxlength="7"':''}></div>`;
   return `${topbar('Points de dépôt','tab-garage')}
   <style>.dp-card{gap:12px}.dp-card.off{opacity:.78}.dp-hd{display:flex;gap:12px;align-items:center}.dp-logo{width:56px;height:56px;border-radius:12px;border:1px solid #eee;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;font-weight:700;color:#555}.dp-logo img{max-width:100%;max-height:100%;object-fit:contain}.dp-row{display:flex;gap:10px;flex-wrap:wrap}</style>
@@ -1784,14 +1784,14 @@ function vAdminDropoff(){ const L=DP.items; const act=L.filter(x=>x.active&&Stri
       ${L.length?`<p class="small" style="margin:0"><b>${act}</b> actif(s) sur ${L.length} · ${DP.network} agent(s) du réseau</p>`:''}</div>
     ${DP.busy&&!L.length?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement des agents…</span></div></div>`:''}
     ${DP.err?`<div class="card"><p class="small" style="margin:0;color:var(--bad)">${esc(DP.err)}</p><button class="btn sec" data-act="admin-dropoff">Réessayer</button></div>`:''}
-    ${L.map((it,i)=>{ const on=it.active&&String(it.adresse||'').trim(); const ini=String(it.nom||'?').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+    ${L.map((it,i)=>{ const on=it.active; const ini=String(it.nom||'?').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
       return `<div class="card dp-card ${on?'':'off'}">
         <div class="dp-hd"><div class="dp-logo">${it.logo?`<img src="${esc(it.logo)}" alt="">`:esc(ini)}</div>
           <div style="flex:1;min-width:0">${it.company_id?`<b style="font-size:17px">${esc(it.nom)}</b><div class="muted small">Agent agent.shopicar.com</div>`:`<input class="inp" data-dp="${i}:nom" value="${esc(it.nom||'')}" placeholder="Nom du point de dépôt" style="font-weight:600"><div class="muted small">Ajouté à la main</div>`}</div>
           ${dpStatus(it)}</div>
-        <div class="dp-row">${f(i,'adresse','Adresse','1234, boul. Exemple',3)}</div>
-        <div class="dp-row">${f(i,'ville','Ville','Québec',2)}${f(i,'postal','Code postal','G1M 2X5',1)}</div>
-        <div class="dp-row">${f(i,'tel','Téléphone','418 555-0000',1)}${f(i,'heures','Heures de dépôt','Lun-ven 8 h à 18 h, sam 9 h à 14 h',2)}</div>
+        <div class="dp-row">${f(i,'adresse','Adresse','ex. 1234, boul. Exemple',3)}</div>
+        <div class="dp-row">${f(i,'ville','Ville','ex. Québec',2)}${f(i,'postal','Code postal','ex. G1M 2X5',1)}</div>
+        <div class="dp-row">${f(i,'tel','Téléphone','ex. 418 555-0000',1)}${f(i,'heures','Heures de dépôt','ex. Lun-ven 8 h à 18 h',2)}</div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
           <label class="small" style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-dp="${i}:active" ${it.active?'checked':''} style="width:18px;height:18px"><b>Point de dépôt actif</b></label>
           ${it.company_id?'':`<button class="btn ghost" data-act="dp-del" data-i="${i}" style="width:auto;color:var(--bad)">Retirer</button>`}</div>
@@ -1959,7 +1959,7 @@ function bindInputs(){
   document.querySelectorAll('[data-veh]').forEach(el=>el.addEventListener('input',()=>{ S.draft.vehicle[el.dataset.veh]=el.value; }));
   document.querySelectorAll('[data-qi]').forEach(el=>el.addEventListener('input',()=>{ S.draft.answers[el.dataset.qi]=el.value; if(el.dataset.qi==='nom') S.draft.answers.prenom=el.value.trim().split(/\s+/)[0]||''; const b=$('#quizNext'); if(b) b.disabled = S.screen==='wiz' ? !wizOk() : !visibleQs(S.step,S.draft.answers).every(q=>answered(q,S.draft.answers)); }));
   document.querySelectorAll('[data-dp]').forEach(el=>el.addEventListener(el.type==='checkbox'?'change':'input',()=>{ const [i,k]=el.dataset.dp.split(':'); const it=DP.items[+i]; if(!it) return; it[k]= el.type==='checkbox'?el.checked:el.value; DP.dirty=true; DP.msg='';
-    if(el.type==='checkbox'||k==='adresse'){ const card=el.closest('.dp-card'); if(card){ const on=it.active&&String(it.adresse||'').trim(); card.querySelector('.dp-st').outerHTML=dpStatus(it); card.classList.toggle('off',!on); } } }));
+    if(el.type==='checkbox'||k==='adresse'){ const card=el.closest('.dp-card'); if(card){ const on=it.active; card.querySelector('.dp-st').outerHTML=dpStatus(it); card.classList.toggle('off',!on); } } }));
   document.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener('input',()=>{ S.current.pickup=S.current.pickup||{}; S.current.pickup[el.dataset.pk]=el.value; Store.save(S.current); if(el.type==='date') rerender(); const ok=$('[data-act="prep-rdv-ok"]'); if(ok) ok.disabled=!pickupOk(S.current); }));
   document.querySelectorAll('[data-pk="adresse"]').forEach(el=>el.addEventListener('change',()=>setTimeout(()=>{ if(document.activeElement!==el) rerender(); },250))); // délai : le clic qui a fait perdre le focus doit d'abord aboutir
   document.querySelectorAll('[data-doc]').forEach(el=>el.addEventListener('change',async()=>{ const f=el.files[0]; if(!f) return; const c=S.current; const k=el.dataset.doc;

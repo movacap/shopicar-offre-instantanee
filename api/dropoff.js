@@ -48,7 +48,7 @@ export default async function handler(req, res) {
     try { return await adminHandler(req, res); } catch (e) { return res.status(e.status || 500).json({ error: e?.message || 'erreur' }); }
   }
   const here = FSA[fsaOf(req.query.postal)];
-  const fromAdmin = await loadSettings().then((s) => (s.dropoff || []).filter((a) => a.active && a.adresse)).catch(() => []);
+  const fromAdmin = await loadSettings().then((s) => (s.dropoff || []).filter((a) => a.active)).catch(() => []);
   const reseau = fromAdmin.length ? fromAdmin : DROPOFF_AGENTS;
   const list = reseau.length ? reseau : req.query.demo === '1' ? DEMO_AGENTS : [];
   const source = reseau.length ? 'reseau' : list.length ? 'demo' : 'aucun';
