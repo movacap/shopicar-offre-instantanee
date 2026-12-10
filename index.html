@@ -1428,8 +1428,13 @@ function pickupFormHTML(c){ const pk=c.pickup||{}; const isDrop=pk.lieu===PK_DRO
       ${sec('À quelle heure?',`<div class="chips">${['8 h à 12 h','12 h à 16 h','16 h à 20 h'].map(o=>`<button class="chip ${pk.slot===o?'on':''}" data-act="pk" data-k="slot" data-v="${o}">${o}</button>`).join('')}</div>`)}`; }
 function pickupLabel(c){ const pk=c.pickup||{}; const w=pickupWhen(c); if(!w) return ''; return `${w.label}, ${pk.slot} · ${pk.lieu===PK_DROP?'dépôt chez ':''}${pickupWhere(c)}`; }
 function pickupApi(c){ const pk=c.pickup||{};
-  return { confirmation: hasConf(c)?confNo(c):undefined, when:`${new Date(pk.date+'T12:00:00').toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'})}, ${pk.slot}`,
-    where: pk.lieu==='À mon adresse'?pk.adresse:pk.agent?`Dépôt chez ${pk.agent.nom}, ${pk.agent.adresse}, ${pk.agent.ville}`:'Dépôt chez un agent Shopicar (à confirmer)' }; }
+  const ag=pk.agent&&!pk.agent.demo?pk.agent:null; const drop=pk.lieu!=='À mon adresse';
+  // Texte toujours en français : il va à l'équipe Shopicar (texto, desk.shopicar.com)
+  return { confirmation: hasConf(c)?confNo(c):undefined, when:`${new Date(pk.date+'T12:00:00').toLocaleDateString('fr-CA',{weekday:'long',day:'numeric',month:'long'})}, ${pk.slot}`,
+    where: !drop?pk.adresse:ag?['Dépôt chez '+ag.nom, ag.adresse, [ag.ville, ag.postal].filter(Boolean).join(' ')].filter(Boolean).join(', '):'Dépôt chez un agent Shopicar (à confirmer)',
+    // Détail structuré pour la section « Rendez-vous » de la fiche dans desk
+    detail:{ type:drop?'depot':'cueillette', date:pk.date||null, slot:pk.slot||null, adresse:drop?null:(pk.adresse||null),
+      agent:ag?{ nom:ag.nom||'', adresse:ag.adresse||'', ville:ag.ville||'', postal:ag.postal||'', tel:ag.tel||'', heures:ag.heures||'' }:null } }; }
 /* Parcours rapide : le rendez-vous choisi avant la validation est encore à venir → l'acceptation le confirme directement. */
 const prepReady = c => (c.search||{}).intent==='initial' && !!c.prepSentAt && pickupOk(c) && (c.pickup||{}).date > todayIso();
 function validationListHTML(c){ const fin=c.answers.finance!=='Payée au complet'; return `<ul class="clean warnl small" style="margin:0">
