@@ -85,10 +85,13 @@ export function sanitizeDropoff(list) {
     if (!a || typeof a !== 'object') continue;
     const nom = txt(a.nom, 100), adresse = txt(a.adresse, 160), ville = txt(a.ville, 80);
     const postal = txt(a.postal, 7).toUpperCase().replace(/^([A-Z]\d[A-Z])\s*(\d[A-Z]\d)$/, '$1 $2');
-    if (!nom || !adresse) continue;
-    let id = (nom + '-' + postal).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'agent';
+    const company_id = /^[0-9a-f-]{36}$/.test(String(a.company_id || '')) ? String(a.company_id) : null;
+    // Agent du réseau (agent.shopicar.com) : gardé même sans adresse (désactivé tant que l'adresse manque)
+    if (!nom || (!adresse && !company_id)) continue;
+    let id = company_id || (nom + '-' + postal).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'agent';
     while (seen.has(id)) id += '-2'; seen.add(id);
-    out.push({ id, nom, adresse, ville, postal, tel: txt(a.tel, 30), heures: txt(a.heures, 120) });
+    const logo = /^https:\/\//.test(String(a.logo || '')) ? String(a.logo).slice(0, 500) : null;
+    out.push({ id, company_id, logo, nom, adresse, ville, postal, tel: txt(a.tel, 30), heures: txt(a.heures, 120), active: a.active === undefined ? !!adresse : !!a.active && !!adresse });
   }
   return out;
 }

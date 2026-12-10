@@ -942,6 +942,7 @@ function render(){ try{ confPersist(); }catch(e){} try{ document.body.classList.
   else if(s==='garage') app.innerHTML=vGarage();
   else if(s==='settings') app.innerHTML=vSettings();
   else if(s==='admin-cancels') app.innerHTML=vAdminCancels();
+  else if(s==='admin-dropoff') app.innerHTML=vAdminDropoff();
   else if(s==='admin-leads') app.innerHTML=vAdminLeads();
   else if(s==='admin-lead') app.innerHTML=vAdminLead();
   else if(s==='profile') app.innerHTML=vProfile();
@@ -1611,7 +1612,7 @@ function vGarage(){ const all=S.cars.slice().sort((a,b)=>b.createdAt-a.createdAt
   return `${topbar()}
   <div class="wrap garage">
     ${IS_ADMIN?`<div class="card" style="border-color:var(--acc);gap:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span class="stat info">Mode Super Admin actif</span><span class="small muted">Visible seulement sur cet appareil</span></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="admin-leads" style="width:auto;padding:0 18px">📥 Leads entrants</button><button class="btn sec" data-act="admin-cancels" style="width:auto;padding:0 18px">🛑 Annulations</button><button class="btn sec" data-act="admin-settings" style="width:auto;padding:0 18px">⚙️ Réglages</button></div></div>`:''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="admin-leads" style="width:auto;padding:0 18px">📥 Leads entrants</button><button class="btn sec" data-act="admin-cancels" style="width:auto;padding:0 18px">🛑 Annulations</button><button class="btn sec" data-act="admin-dropoff" style="width:auto;padding:0 18px">📍 Points de dépôt</button><button class="btn sec" data-act="admin-settings" style="width:auto;padding:0 18px">⚙️ Réglages</button></div></div>`:''}
     ${pv&&pv.token?'':`<div class="card"><h3>Retrouvez toutes vos autos</h3><p class="muted small" style="margin:0">Connectez-vous avec votre cellulaire pour voir votre garage sur tous vos appareils.</p><button class="btn sec" data-act="login">Me connecter avec mon cellulaire</button></div>`}
     ${!S.loaded?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement de votre garage…</span></div></div>`:''}
     ${S.loaded&&!cars.length?`<div class="card empty"><h2>${arch.length?'Aucune auto active':'Votre garage est vide'}</h2><p class="muted" style="margin:0">Ajoutez votre auto pour recevoir une offre et suivre sa valeur.</p><button class="btn pri" data-act="start">Ajouter mon auto</button></div>`:''}
@@ -1756,6 +1757,48 @@ function vProfile(){ const pv=PV.get(); const on=!!(pv&&pv.token);
     ${IS_ADMIN?`<button class="btn sec" data-act="admin-settings">⚙️  Réglages Super Admin (parcours rapide et marge)</button>`:''}
   </div>`; }
 
+/* ============ SUPER ADMIN : POINTS DE DÉPÔT (api/dropoff.js?admin=1) ============
+   Tous les agents du réseau Shopicar (agent.shopicar.com) + les points ajoutés à la main. Le client voit les points actifs avec une adresse. */
+const DP={busy:false, items:[], err:'', msg:'', network:0, dirty:false};
+async function loadDropoffUI(){ DP.busy=true; DP.err=''; DP.msg=''; rerender();
+  try{ const r=await fetch(BASE+'/api/dropoff?admin=1',{headers:{'x-admin-key':adminKey()}}); const j=await r.json().catch(()=>({error:'HTTP '+r.status})); if(!r.ok) throw new Error(j.error||'erreur');
+    DP.items=j.points||[]; DP.network=j.network||0; DP.dirty=false; }catch(e){ DP.err=e.message; }
+  DP.busy=false; if(S.screen==='admin-dropoff') rerender(); }
+async function saveDropoffUI(){ const bad=DP.items.find(x=>!String(x.nom||'').trim()); if(bad){ toast('Chaque point doit avoir un nom.'); return; }
+  DP.busy=true; DP.err=''; DP.msg=''; rerender();
+  try{ const r=await fetch(BASE+'/api/dropoff',{method:'POST', headers:{'content-type':'application/json','x-admin-key':adminKey()}, body:JSON.stringify({points:DP.items.map(({isNew,...x})=>x)})});
+    const j=await r.json().catch(()=>({error:'HTTP '+r.status})); if(!r.ok) throw new Error(j.error||'erreur');
+    DP.busy=false; await loadDropoffUI(); DP.msg='Points de dépôt enregistrés. Les clients les voient tout de suite.'; if(SET.data) SET.data.dropoff=j.points; }
+  catch(e){ DP.err=e.message; DP.busy=false; }
+  if(S.screen==='admin-dropoff') rerender(); }
+const dpStatus = it => (it.active&&String(it.adresse||'').trim()) ? `<span class="stat ok dp-st">Actif</span>` : `<span class="stat warn dp-st">${String(it.adresse||'').trim()?'Inactif':'Adresse manquante'}</span>`;
+function vAdminDropoff(){ const L=DP.items; const act=L.filter(x=>x.active&&String(x.adresse||'').trim()).length;
+  const f=(i,k,label,ph,w)=>`<div class="field" style="flex:${w||1};min-width:140px"><label class="small" for="dp${i}${k}">${label}</label><input id="dp${i}${k}" class="inp" data-dp="${i}:${k}" value="${esc(L[i][k]||'')}" placeholder="${esc(ph||'')}" ${k==='postal'?'autocapitalize="characters" maxlength="7"':''}></div>`;
+  return `${topbar('Points de dépôt','tab-garage')}
+  <style>.dp-card{gap:12px}.dp-card.off{opacity:.78}.dp-hd{display:flex;gap:12px;align-items:center}.dp-logo{width:56px;height:56px;border-radius:12px;border:1px solid #eee;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;font-weight:700;color:#555}.dp-logo img{max-width:100%;max-height:100%;object-fit:contain}.dp-row{display:flex;gap:10px;flex-wrap:wrap}</style>
+  <div class="wrap">
+    <div class="card"><span class="stat info">Super Admin seulement</span><h2>Points de dépôt (drop-off)</h2>
+      <p class="muted small" style="margin:0">Tous les agents Shopicar d'agent.shopicar.com sont listés ici. Entrez l'adresse et cochez « Point de dépôt actif » : le client voit les 5 points actifs les plus près de son code postal, avec l'adresse, le téléphone, les heures et l'itinéraire.</p>
+      ${L.length?`<p class="small" style="margin:0"><b>${act}</b> actif(s) sur ${L.length} · ${DP.network} agent(s) du réseau</p>`:''}</div>
+    ${DP.busy&&!L.length?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement des agents…</span></div></div>`:''}
+    ${DP.err?`<div class="card"><p class="small" style="margin:0;color:var(--bad)">${esc(DP.err)}</p><button class="btn sec" data-act="admin-dropoff">Réessayer</button></div>`:''}
+    ${L.map((it,i)=>{ const on=it.active&&String(it.adresse||'').trim(); const ini=String(it.nom||'?').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+      return `<div class="card dp-card ${on?'':'off'}">
+        <div class="dp-hd"><div class="dp-logo">${it.logo?`<img src="${esc(it.logo)}" alt="">`:esc(ini)}</div>
+          <div style="flex:1;min-width:0">${it.company_id?`<b style="font-size:17px">${esc(it.nom)}</b><div class="muted small">Agent agent.shopicar.com</div>`:`<input class="inp" data-dp="${i}:nom" value="${esc(it.nom||'')}" placeholder="Nom du point de dépôt" style="font-weight:600"><div class="muted small">Ajouté à la main</div>`}</div>
+          ${dpStatus(it)}</div>
+        <div class="dp-row">${f(i,'adresse','Adresse','1234, boul. Exemple',3)}</div>
+        <div class="dp-row">${f(i,'ville','Ville','Québec',2)}${f(i,'postal','Code postal','G1M 2X5',1)}</div>
+        <div class="dp-row">${f(i,'tel','Téléphone','418 555-0000',1)}${f(i,'heures','Heures de dépôt','Lun-ven 8 h à 18 h, sam 9 h à 14 h',2)}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <label class="small" style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-dp="${i}:active" ${it.active?'checked':''} style="width:18px;height:18px"><b>Point de dépôt actif</b></label>
+          ${it.company_id?'':`<button class="btn ghost" data-act="dp-del" data-i="${i}" style="width:auto;color:var(--bad)">Retirer</button>`}</div>
+      </div>`; }).join('')}
+    ${!DP.busy||L.length?`<button class="btn sec" data-act="dp-add">+ Ajouter un point de dépôt (hors réseau)</button>`:''}
+    ${DP.msg?`<p class="small" style="margin:0;color:var(--ok);text-align:center">${esc(DP.msg)}</p>`:''}
+    ${L.length?`<button class="btn pri big" data-act="dp-save" ${DP.busy?'disabled':''}>${DP.busy?'Enregistrement…':'Enregistrer les points de dépôt'}</button>`:''}
+  </div>`; }
+
 /* ============ SUPER ADMIN : RÉGLAGES DU PARCOURS RAPIDE (api/settings.js → api/_lib/settings.js) ============ */
 const SET = { data:null, defaults:null, busy:false, msg:'', err:'' };
 const CA={busy:false, items:[], err:'', show:'pending'};
@@ -1804,12 +1847,8 @@ function parseComfort(t){ const o={}; String(t||'').split(/\n+/).forEach(line=>{
 function readSettingsForm(){ const v=id=>($('#'+id)||{}).value, c=id=>!!($('#'+id)||{}).checked;
   return { maxAge:v('setAge'), maxKm:v('setKm'), minOffer:v('setMin'), maxOffer:v('setMax'), useComfortList:c('setList'), listV2:true, pickupsToJulia:c('setPickup'), requireKnownTrim:c('setTrim'), compsModel:v('setCompsModel')||'sonnet',
     comfort:parseComfort(v('setComfort')), soumission:parseComfort(v('setSoumission')), luxury:String(v('setLux')||'').split(/[,\n]+/).map(x=>x.trim()).filter(Boolean), luxMarginMakes:String(v('setLuxMargin')||'').split(/[,\n]+/).map(x=>x.trim()).filter(Boolean),
-    dropoff:parseDropoff(v('setDropoff')),
+    dropoff:(SET.data||{}).dropoff||[], // géré dans l'écran « Points de dépôt »
     ...Object.fromEntries(PRICE_FIELDS.map(k=>[k, v('pf_'+k)])) }; }
-/* Points de dépôt : une ligne par point, champs séparés par « | » : Nom | Adresse | Ville | Code postal | Téléphone | Heures */
-const DROP_FIELDS=['nom','adresse','ville','postal','tel','heures'];
-const dropoffTxt = l => (l||[]).map(a=>DROP_FIELDS.map(k=>a[k]||'').join(' | ').replace(/( \| )+$/,'')).join('\n');
-function parseDropoff(t){ return String(t||'').split(/\n+/).map(line=>{ const p=line.split('|').map(x=>x.trim()); return Object.fromEntries(DROP_FIELDS.map((k,i)=>[k,p[i]||''])); }).filter(a=>a.nom&&a.adresse); }
 const PRICE_FIELDS=['feeMin','feeMax','feeLowAt','feeHighAt','spreadMin','spreadForte','spreadNormale','spreadFaible','spreadRecentForte','spreadRecentNormale','spreadRecentFaible','carfaxPct','carfaxCapPct','vgaPct','fewCompsN','fewCompsPts','spreadModelTxt','spreadPriceTxt','cbbOptPct','cbbOptMin','cbbGuardPct','condExcellentPct','condTresBonPct','condPassablePct','condPassableMin','condMauvaisPct','condMauvaisMin','luxMarginMin'];
 function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().getFullYear();
   const numF=(id,label,val,def,hint)=>`<div class="field"><label for="${id}">${label}</label><input id="${id}" class="inp num" inputmode="numeric" value="${esc(String(val))}"><div class="muted small">${hint||''}${def!==undefined?` Par défaut : ${esc(Number(def).toLocaleString(LOC()))}.`:''}</div></div>`;
@@ -1886,9 +1925,8 @@ function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().
       <p class="muted small" style="margin:0">Même format. Le client voit son offre initiale, mais ne peut pas l'accepter directement : il envoie ses photos et ses dommages, puis l'offre est confirmée après les soumissions des acheteurs (Julia en direct). A priorité sur la liste de confiance.</p>
       <textarea id="setSoumission" class="inp" rows="5" style="font-family:ui-monospace,Menlo,monospace;font-size:14px" placeholder="ex. toyota: tacoma, 4runner">${esc(comfortTxt(d.soumission))}</textarea></div>
     <div class="card"><h3>Points de dépôt (drop-off)</h3>
-      <p class="muted small" style="margin:0">Où le client peut aller porter son auto au lieu d'une cueillette chez lui. Le client voit les 5 plus près de son code postal, avec l'adresse et l'itinéraire.</p>
-      <textarea id="setDropoff" class="inp" rows="8" style="font-family:ui-monospace,Menlo,monospace;font-size:14px" placeholder="OK Pneus Hamel | 1234, boul. Hamel | Québec | G1M 2X5 | 418 555-0000 | Lun-ven 8 h à 18 h">${esc(dropoffTxt(d.dropoff))}</textarea>
-      <div class="muted small">Une ligne par point : <b>Nom | Adresse | Ville | Code postal | Téléphone | Heures</b>. Nom et adresse obligatoires; le code postal sert à trouver les points les plus près. ${(d.dropoff||[]).length} point(s) enregistré(s).</div></div>
+      <p class="muted small" style="margin:0">Les agents Shopicar où le client peut aller porter son auto. ${(d.dropoff||[]).filter(a=>a.active).length} point(s) actif(s).</p>
+      <button class="btn sec" data-act="admin-dropoff">📍 Gérer les points de dépôt</button></div>
     <div class="card"><h3>Marques de luxe (toujours vers Julia)</h3>
       <p class="muted small" style="margin:0">Séparées par des virgules.</p>
       <textarea id="setLux" class="inp" rows="4" style="font-size:14px">${esc((d.luxury||[]).join(', '))}</textarea></div>
@@ -1902,7 +1940,7 @@ async function saveSettingsUI(settings){ SET.data=settings; SET.busy=true; SET.e
 
 function setTabsH(){ const t=document.querySelector('#tabs .tabs'); if(t) document.documentElement.style.setProperty('--tabs-h', t.offsetHeight+'px'); }
 addEventListener('resize', setTabsH);
-function renderTabs(){ const t=['garage','settings','profile','admin-cancels','admin-leads','admin-lead'].includes(S.screen)?'garage':'sell'; const n=S.cars.filter(c=>!c.archived&&c.status==='offre'&&Date.now()<c.expiresAt).length;
+function renderTabs(){ const t=['garage','settings','profile','admin-cancels','admin-dropoff','admin-leads','admin-lead'].includes(S.screen)?'garage':'sell'; const n=S.cars.filter(c=>!c.archived&&c.status==='offre'&&Date.now()<c.expiresAt).length;
   $('#tabs').innerHTML=`<nav class="tabs"><div class="in">
    <button class="tab ${t==='sell'?'on':''}" data-act="tab-sell"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 13l2-6a2 2 0 012-1.4h10A2 2 0 0119 7l2 6v5h-3m-12 0H3v-5m3 5a2 2 0 104 0m4 0a2 2 0 104 0M3 13h18"/></svg>Vendre</button>
    <button class="tab ${t==='garage'?'on':''}" data-act="tab-garage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21V9l9-6 9 6v12M7 21v-7h10v7M7 17h10"/></svg>Mon garage${n?`<span class="badge">${n}</span>`:''}</button>
@@ -1918,6 +1956,8 @@ function bindInputs(){
       h.style.color= ok?'var(--ok)': n.length===17?'var(--bad)':'var(--muted)'; $('#vinGo').disabled = n.length!==17; }); }
   document.querySelectorAll('[data-veh]').forEach(el=>el.addEventListener('input',()=>{ S.draft.vehicle[el.dataset.veh]=el.value; }));
   document.querySelectorAll('[data-qi]').forEach(el=>el.addEventListener('input',()=>{ S.draft.answers[el.dataset.qi]=el.value; if(el.dataset.qi==='nom') S.draft.answers.prenom=el.value.trim().split(/\s+/)[0]||''; const b=$('#quizNext'); if(b) b.disabled = S.screen==='wiz' ? !wizOk() : !visibleQs(S.step,S.draft.answers).every(q=>answered(q,S.draft.answers)); }));
+  document.querySelectorAll('[data-dp]').forEach(el=>el.addEventListener(el.type==='checkbox'?'change':'input',()=>{ const [i,k]=el.dataset.dp.split(':'); const it=DP.items[+i]; if(!it) return; it[k]= el.type==='checkbox'?el.checked:el.value; DP.dirty=true; DP.msg='';
+    if(el.type==='checkbox'||k==='adresse'){ const card=el.closest('.dp-card'); if(card){ const on=it.active&&String(it.adresse||'').trim(); card.querySelector('.dp-st').outerHTML=dpStatus(it); card.classList.toggle('off',!on); } } }));
   document.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener('input',()=>{ S.current.pickup=S.current.pickup||{}; S.current.pickup[el.dataset.pk]=el.value; Store.save(S.current); if(el.type==='date') rerender(); const ok=$('[data-act="prep-rdv-ok"]'); if(ok) ok.disabled=!pickupOk(S.current); }));
   document.querySelectorAll('[data-pk="adresse"]').forEach(el=>el.addEventListener('change',()=>setTimeout(()=>{ if(document.activeElement!==el) rerender(); },250))); // délai : le clic qui a fait perdre le focus doit d'abord aboutir
   document.querySelectorAll('[data-doc]').forEach(el=>el.addEventListener('change',async()=>{ const f=el.files[0]; if(!f) return; const c=S.current; const k=el.dataset.doc;
@@ -1996,6 +2036,10 @@ document.addEventListener('click', async e=>{
   else if(a==='cancel-withdraw'){ const c=S.current; if(c.cancelRequest) c.cancelRequest=Object.assign({}, c.cancelRequest, {status:'withdrawn', withdrawnAt:Date.now()}); await Store.save(c); Cloud.flush(c); toast('Demande d\'annulation retirée. Votre dossier continue.'); rerender(); }
   else if(a==='arch-expired'){ const list=S.cars.filter(c=>!c.archived&&carGroup(c)==='expire'); for(const c of list){ c.archived=true; c.archivedAt=Date.now(); await Store.save(c); Cloud.flush(c); } S.gf=null; toast(`${list.length} auto${list.length>1?'s':''} archivée${list.length>1?'s':''}.`); rerender(); }
   else if(a==='admin-cancels'){ if(!IS_ADMIN) return; go('admin-cancels'); loadCancelsUI(); }
+  else if(a==='admin-dropoff'){ if(!IS_ADMIN) return; go('admin-dropoff'); loadDropoffUI(); }
+  else if(a==='dp-add'){ DP.items.push({id:'', company_id:null, nom:'', adresse:'', ville:'', postal:'', tel:'', heures:'', active:true, isNew:true}); DP.msg=''; rerender(); setTimeout(()=>{ const f=document.querySelector(`[data-dp="${DP.items.length-1}:nom"]`); if(f) f.focus(); },50); }
+  else if(a==='dp-del'){ const i=+el.dataset.i; if(DP.items[i]&&!DP.items[i].company_id){ DP.items.splice(i,1); rerender(); } }
+  else if(a==='dp-save'){ saveDropoffUI(); }
   else if(a==='admin-leads'){ if(!IS_ADMIN) return; go('admin-leads'); loadLeadsUI(false); }
   else if(a==='ld-search'){ if(!IS_ADMIN) return; LD.q=(($('#ldQ')||{}).value||'').trim(); loadLeadsUI(false); }
   else if(a==='ld-demo'){ LD.demo=!LD.demo; loadLeadsUI(false); }

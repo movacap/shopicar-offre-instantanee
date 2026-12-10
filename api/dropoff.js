@@ -3,7 +3,35 @@
 // GET /api/dropoff?postal=H2X1Y4[&demo=1]  →  { agents: [{ ...agent, km }], source: 'reseau'|'demo'|'aucun' }
 // La liste vient des réglages Super Admin (« Points de dépôt »); à défaut, de api/_lib/dropoff-agents.js.
 import { DROPOFF_AGENTS, DEMO_AGENTS } from './_lib/dropoff-agents.js';
-import { loadSettings } from './_lib/settings.js';
+import { loadSettings, saveSettings } from './_lib/settings.js';
+import { isAdmin } from './_lib/market.js';
+
+// Super Admin (en-tête x-admin-key ou témoin) :
+//   GET  /api/dropoff?admin=1  → { points } : tous les agents du réseau Shopicar (agent.shopicar.com) + les points ajoutés à la main, avec leur fiche de dépôt
+//   POST /api/dropoff { points } → enregistre la liste (réglages Super Admin, Vercel Blob)
+const FN = 'https://mffgahqikvvqdhblfrfn.supabase.co/functions/v1/shopicar-lead';
+async function networkAgents() {
+  const secret = process.env.SHOPICAR_LEAD_SECRET; if (!secret) return [];
+  const r = await fetch(FN, { method: 'POST', headers: { 'content-type': 'application/json', 'x-lead-secret': secret }, body: JSON.stringify({ action: 'partners-list' }), signal: AbortSignal.timeout(10000) });
+  const j = await r.json().catch(() => ({})); return Array.isArray(j.agents) ? j.agents : [];
+}
+async function adminHandler(req, res) {
+  if (!isAdmin(req)) return res.status(403).json({ error: 'Super Admin seulement' });
+  const s = await loadSettings();
+  if (req.method === 'POST') {
+    const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    const saved = await saveSettings({ ...s, dropoff: Array.isArray(b.points) ? b.points : [] });
+    return res.status(200).json({ ok: true, points: saved.dropoff });
+  }
+  const net = await networkAgents().catch(() => []);
+  const saved = s.dropoff || [];
+  const points = [
+    ...net.map((a) => { const p = saved.find((x) => x.company_id === a.company_id) || {};
+      return { id: a.company_id, company_id: a.company_id, nom: p.nom || a.nom, logo: a.logo || p.logo || null, adresse: p.adresse || '', ville: p.ville || '', postal: p.postal || '', tel: p.tel || '', heures: p.heures || '', active: !!p.active }; }),
+    ...saved.filter((x) => !x.company_id || !net.some((a) => a.company_id === x.company_id)),
+  ];
+  return res.status(200).json({ ok: true, points, network: net.length });
+}
 import FSA from './_lib/fsa-qc.js';
 
 const fsaOf = (p) => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
@@ -15,8 +43,12 @@ const km = ([la1, lo1], [la2, lo2]) => {
 };
 
 export default async function handler(req, res) {
+  res.setHeader('cache-control', 'no-store');
+  if (req.method === 'POST' || req.query.admin === '1') {
+    try { return await adminHandler(req, res); } catch (e) { return res.status(e.status || 500).json({ error: e?.message || 'erreur' }); }
+  }
   const here = FSA[fsaOf(req.query.postal)];
-  const fromAdmin = await loadSettings().then((s) => s.dropoff || []).catch(() => []);
+  const fromAdmin = await loadSettings().then((s) => (s.dropoff || []).filter((a) => a.active && a.adresse)).catch(() => []);
   const reseau = fromAdmin.length ? fromAdmin : DROPOFF_AGENTS;
   const list = reseau.length ? reseau : req.query.demo === '1' ? DEMO_AGENTS : [];
   const source = reseau.length ? 'reseau' : list.length ? 'demo' : 'aucun';
@@ -24,7 +56,7 @@ export default async function handler(req, res) {
   if (!here) return res.status(200).json({ agents: [], source, error: 'code_postal' });
   // Un point dont le code postal est inconnu reste dans la liste, après ceux dont on connaît la distance
   const agents = list
-    .map((a) => { const c = coords(a); return { ...a, lat: undefined, lng: undefined, km: c ? Math.round(km(here, c)) : null }; })
+    .map((a) => { const c = coords(a); return { ...a, lat: undefined, lng: undefined, active: undefined, company_id: undefined, km: c ? Math.round(km(here, c)) : null }; })
     .sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9))
     .slice(0, 5);
   return res.status(200).json({ agents, source });
