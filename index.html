@@ -2212,7 +2212,14 @@ $('#scanFile').addEventListener('change', async e=>{ const f=e.target.files[0]; 
   rerender(); });
 
 /* ============ DÉCODAGE ============ */
+/* Un NIV déjà dans le garage du client : on lui montre son dossier existant (offre, acceptation, rendez-vous) au lieu de recalculer une nouvelle offre. */
+function garageCarForVin(vin){ const v=normVin(vin); if(v.length!==17) return null;
+  const ok=c=>normVin(c.vin)===v && (!c.archived || c.initialAcceptedAt || c.acceptedAt || ['acceptee','planifiee','a_valider','payee','inspectee','vendue'].includes(c.status));
+  return S.cars.filter(ok).sort((a,b)=>(a.archived?1:0)-(b.archived?1:0) || (b.createdAt||0)-(a.createdAt||0))[0] || null; }
+async function openExistingCar(c){ if(c.archived){ c.archived=false; await Store.save(c); try{ Cloud.flush(c); }catch(e){} }
+  S.draft=null; S.busy=false; S.current=c; S.liveShown=null; toast(EN()?'This vehicle is already in your garage. Here is your file.':'Ce véhicule est déjà dans votre garage. Voici votre dossier.'); go(screenFor(c)); }
 async function decodeVin(){ const d=S.draft; const v=d.vin; if(v.length!==17) return; if(S.busy) return;
+  if(!d.replaces){ const ex=garageCarForVin(v); if(ex){ openExistingCar(ex); return; } }
   const loc=localDecode(v); const cs=vinCheck(v); S.busy='decode'; S.error=null; rerender();
   let veh=null;
   // 1) Base officielle NHTSA : la vraie marque, le vrai modèle, la vraie version. Aucune devinette.
@@ -2602,6 +2609,7 @@ async function jiAnswer(val, shown){ const id=JI.cur, q=jiQ(id); if(!id||!q) ret
   if(vinIn && ['_year','_make','_model','_trim','_trimtxt','_vehok'].includes(id)){ JI.trimDone=false; JI.optDone=false; JI.trimTxt=false; JI.vehAsk=false; }
   if(id==='_vin' || (vinIn && ['_year','_make','_model','_trim','_trimtxt','_vehok'].includes(id))){ if(id==='_vin' && txt===q.alt){ JI.vinDone=true; d.vin=''; d.vehicle={}; return jiAsk(); }
     const vin=vinIn || txt.toUpperCase().replace(/[^A-Z0-9]/g,''); if(vin.length!==17 || /[IOQ]/.test(vin)){ JI.cur='_vin'; jiErr('Le NIV doit avoir 17 caractères (lettres I, O, Q exclues). Vérifiez-le ou choisissez « Je n\'ai pas mon NIV ».'); return; }
+    { const ex=garageCarForVin(vin); if(ex){ JI=null; jiSay(`Ce véhicule est déjà dans votre garage (${vTitle(ex.vehicle)}). Je vous ouvre votre dossier.`); $('#modal').innerHTML=''; openExistingCar(ex); return; } }
     d.vin=vin; d.vinOk=vinCheck(vin); jBusy=true; renderJulia(true); let veh=null;
     try{ const r=await fetch(BASE+'/api/vin?vin='+encodeURIComponent(vin)); const j=await r.json(); if(r.ok && j.found && j.vehicle) veh=j.vehicle; }catch(e){}
     jBusy=false; const loc=localDecode(vin); d.vehicle = veh || { year:loc.year||'', make:loc.make||'', model:'', trim:'' }; JI.vinDone=true;
