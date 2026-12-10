@@ -942,6 +942,8 @@ function render(){ try{ confPersist(); }catch(e){} try{ document.body.classList.
   else if(s==='garage') app.innerHTML=vGarage();
   else if(s==='settings') app.innerHTML=vSettings();
   else if(s==='admin-cancels') app.innerHTML=vAdminCancels();
+  else if(s==='admin-leads') app.innerHTML=vAdminLeads();
+  else if(s==='admin-lead') app.innerHTML=vAdminLead();
   else if(s==='profile') app.innerHTML=vProfile();
   renderTabs(); setTabsH(); bindInputs();
 }
@@ -1617,8 +1619,125 @@ function vGarage(){ const all=S.cars.slice().sort((a,b)=>b.createdAt-a.createdAt
     ${cars.length&&matchMedia('(hover:none)').matches?`<p class="swipe-hint">Glissez une auto vers la gauche pour l'archiver.</p>`:''}
     ${cars.length?`<button class="btn sec" data-act="start">+ Ajouter une autre auto</button>`:''}
     ${arch.length?`<button class="btn ghost" data-act="show-arch">${S.showArch?'Masquer':'Voir'} les autos archivées (${arch.length})</button>${S.showArch?arch.map(garageCard).join(''):''}`:''}
+    ${IS_ADMIN?`<button class="btn sec" data-act="admin-leads">📥  Leads entrants (Super Admin)</button>`:''}
     ${IS_ADMIN?`<button class="btn sec" data-act="admin-cancels">🛑  Demandes d'annulation (Super Admin)</button>`:''}
     ${IS_ADMIN?`<button class="btn sec" data-act="admin-settings">⚙️  Réglages Super Admin (parcours rapide et marge)</button>`:''}
+  </div>`; }
+
+/* ============ SUPER ADMIN : LEADS ENTRANTS (déc. 2026) ============
+   Tous les dossiers de l'app (base Shopicar, offer_dossiers), les plus récents d'abord, avec pour chacun : client, réponses, photos,
+   le calcul exact gardé par le serveur au moment de l'estimation (offer_valuations : comparables avec liens, marge, wholesale, frais),
+   la décision du parcours (rapide ou soumission) et sa raison, les offres du réseau et l'historique.
+   api/dossier.js (clé Super Admin) → fonction offer-dossier, actions admin-leads / admin-lead. */
+const LD={busy:false, items:[], err:'', q:'', demo:false, archived:false, next:null, cur:null, dbusy:false, derr:'', recalc:null, rbusy:false};
+async function loadLeadsUI(more){ if(LD.busy) return; LD.busy=true; LD.err=''; if(!more){ LD.items=[]; LD.next=null; } if(S.screen==='admin-leads') rerender();
+  try{ const j=await adminDossier({action:'admin-leads', q:LD.q, demo:LD.demo, archived:LD.archived, before:more?LD.next:null, limit:50});
+    LD.items=more?LD.items.concat(j.items||[]):(j.items||[]); LD.next=j.next||null; }
+  catch(e){ LD.err=e.message; }
+  LD.busy=false; if(S.screen==='admin-leads') rerender(); }
+async function openLeadUI(id){ LD.cur=null; LD.derr=''; LD.dbusy=true; LD.recalc=null; go('admin-lead');
+  try{ LD.cur=await adminDossier({action:'admin-lead', id}); }catch(e){ LD.derr=e.message; }
+  LD.dbusy=false; if(S.screen==='admin-lead') rerender(); }
+/* Calcul refait maintenant (dossiers d'avant le journal des estimations) : mêmes règles, comparables du cache 7 jours s'il existe encore. */
+async function recalcLeadUI(){ const d=(LD.cur||{}).dossier; if(!d) return; const st=d.state||{}; LD.rbusy=true; rerender();
+  try{ const r=await fetch(BASE+'/api/estimate',{method:'POST',headers:{'content-type':'application/json','x-admin-key':adminKey()},body:JSON.stringify({vin:d.vin, vehicle:st.vehicle||{year:d.year,make:d.make,model:d.model,trim:d.trim}, answers:d.answers||st.answers||{}})});
+    const j=await r.json().catch(()=>({error:'HTTP '+r.status})); if(!r.ok) throw new Error(j.error||'erreur');
+    LD.recalc={ internal:j.internal, fast_track:{ok:j.fastTrack&&j.fastTrack.ok, raison:j.fastTrack&&j.fastTrack.raison, detail:j.fastTrackDetail}, client:{estimate:j.estimate, enough:j.enough}, created_at:new Date().toISOString(), recalc:true }; }
+  catch(e){ toast('Recalcul impossible : '+e.message); }
+  LD.rbusy=false; if(S.screen==='admin-lead') rerender(); }
+const LD_RAISON={ soumission:'Liste de soumission', categorie:'Catégorie difficile à évaluer', etat:'État déclaré à confirmer', donnees:'Peu de données de marché' };
+const LD_DETAIL={ 'liste de soumission':'Ce modèle est dans la liste de soumission (Réglages Super Admin) : l\'estimation est affichée, mais le client ne peut pas l\'accepter directement. Il envoie ses photos et ses dommages, puis les acheteurs du réseau font leurs soumissions (Julia en direct).',
+  camionnette:'Camionnette : toujours envoyée à Julia en direct (réglage « camionnettes à Julia »).', luxe:'Marque de luxe absente de la liste de confiance.', 'hors liste':'Modèle absent de la liste de confiance (liste activée dans les réglages).',
+  'édition spéciale ou performance':'Version de performance ou édition spéciale (ex. Type R, GTI, Si, Nismo) : jamais en parcours rapide.', 'version à confirmer':'Version (trim) non identifiée par le NIV ni choisie par le client.',
+  'âge':'Véhicule plus vieux que l\'âge maximum du parcours rapide (réglages).', 'kilométrage':'Kilométrage au-dessus du maximum du parcours rapide (réglages).', valeur:'Offre hors de la plage minimum / maximum du parcours rapide (réglages).',
+  'peu de comparables':'Pas assez d\'annonces comparables pour une offre fiable : un acheteur doit confirmer le prix.', 'ne roule pas':'Le client a déclaré que l\'auto ne roule pas.', 'état général mauvais':'État général déclaré « Mauvais ».',
+  historique:'Historique ou titre à déclarer (VGA, reconstruit, inondation, etc.).', voyants:'Voyant(s) allumé(s) au tableau de bord.', modifications:'Modifications déclarées.', accidents:'2 accidents ou plus, ou historique inconnu.', rouille:'Rouille perforée.', carrosserie:'Carrosserie fissurée.' };
+function ldReason(ft){ if(!ft) return '—'; if(ft.ok) return 'Parcours rapide : le client peut accepter son estimation directement (validation ensuite par un conseiller).';
+  const d=String(ft.detail||''); const base=LD_RAISON[ft.raison]||ft.raison||'Raison inconnue';
+  return `${base}${d?` · ${d}`:''}. ${LD_DETAIL[d]||(/CBB/.test(d)?'Trop loin de la valeur Canadian Black Book (garde-fou réglable) : un acheteur doit confirmer le prix.':ft.raison==='etat'&&!d?'Révision demandée par l\'app : peu de données, titre VGA / inondation, auto qui ne roule pas, plus de 2 écarts vus sur les photos ou offre sous 1 000 $.':'')}`; }
+const ldPath = ft => !ft ? '' : ft.ok ? '<span class="stat ok">Parcours rapide</span>' : `<span class="stat warn">${ft.raison==='soumission'?'Soumission':'Julia en direct'}</span>`;
+function ldSource(s){ if(!s) return ''; const p=[]; if(s.qr) p.push('QR code '+s.qr); if(s.utm_source) p.push(s.utm_source==='partenaire'?'Lien partenaire':'utm_source='+s.utm_source); if(s.utm_medium&&s.utm_source!=='partenaire') p.push('utm_medium='+s.utm_medium); if(s.utm_campaign) p.push('campagne '+s.utm_campaign);
+  if(!p.length&&s.referrer) p.push('venu de '+s.referrer.replace(/^https?:\/\//,'').slice(0,60)); return p.join(' · '); }
+const ldDate = t => t?new Date(t).toLocaleString(LOC(),{dateStyle:'medium',timeStyle:'short'}):'—';
+const LD_STATUS={estimation:'Estimation affichée', dossier_a_completer:'Dossier à compléter', recherche:'Julia en direct (soumissions)', offre:'Offre ferme', a_valider:'Offre préliminaire', acceptee:'Acceptée · documents', planifiee:'Cueillette planifiée', inspectee:'Inspectée', payee:'Payée', refusee:'Refusée', annulee:'Annulée'};
+function vAdminLeads(){ const L=LD.items;
+  return `${topbar('Leads entrants','tab-garage')}
+  <div class="wrap"><span class="stat info">Super Admin seulement</span>
+    <p class="muted small" style="margin:0">Toutes les estimations faites dans l'app, les plus récentes d'abord. Touchez un lead pour voir les comparables, le calcul exact et pourquoi il est passé en soumission.</p>
+    <div style="display:flex;gap:8px"><input id="ldQ" class="inp" placeholder="NIV, marque, modèle, prénom, cellulaire, code postal" value="${esc(LD.q)}" onkeydown="if(event.key==='Enter'){event.preventDefault();document.querySelector('[data-act=ld-search]').click()}" style="padding:11px 14px"><button class="btn pri" data-act="ld-search" style="width:auto;padding:0 18px">Chercher</button></div>
+    <div class="g-filt"><button class="chip ${LD.demo?'on':''}" data-act="ld-demo">${LD.demo?'✓ ':''}Inclure la démo</button><button class="chip ${LD.archived?'on':''}" data-act="ld-arch">${LD.archived?'✓ ':''}Inclure les archivés</button></div>
+    ${LD.err?`<p style="color:var(--bad)">${esc(LD.err)}</p>`:''}
+    ${!LD.busy&&!L.length&&!LD.err?`<p class="muted">Aucun lead.</p>`:''}
+    ${L.map(x=>{ const ft=x.fast_track_server||x.fast_track; const amt=x.final_offer||x.best_offer||x.estimate;
+      return `<button class="ca-row" data-act="ld-open" data-id="${esc(x.id)}" style="text-align:left;background:#fff;cursor:pointer">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><b>${esc(x.vehicle||'Véhicule inconnu')} ${esc(x.trim||'')}</b><b class="num" style="white-space:nowrap">${amt?money(amt):'—'}</b></div>
+        <div class="small">${esc(x.nom||x.prenom||'Sans nom')}${x.phone?` · ${esc(fmtCell(x.phone))}${x.phone_verified?' ✓':''}`:''}${x.postal?` · ${esc(x.postal)}`:''}${x.km?` · ${Number(x.km).toLocaleString(LOC())} km`:''}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${ldPath(ft)}<span class="stat info">${esc(LD_STATUS[x.status]||x.status||'—')}</span>${x.best_offer?`<span class="stat ok">${x.offers_n} offre${x.offers_n>1?'s':''} réseau</span>`:''}${x.demo?'<span class="stat warn">Démo</span>':''}${x.cancel==='pending'?'<span class="stat bad">Annulation demandée</span>':''}${x.files?`<span class="small muted">📷 ${x.files}</span>`:''}</div>
+        ${ft&&!ft.ok?`<div class="small muted">Pourquoi : ${esc((LD_RAISON[ft.raison]||ft.raison||'')+(ft.detail?' · '+ft.detail:''))}</div>`:''}
+        <div class="small muted">${ldDate(x.created_at)}${ldSource(x.source)?` · ${esc(ldSource(x.source))}`:''}${x.snapshot?'':' · calcul d\'origine non gardé'}</div></button>`; }).join('')}
+    ${LD.busy?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement…</span></div></div>`:''}
+    ${LD.next&&!LD.busy?`<button class="btn sec" data-act="ld-more">Charger plus</button>`:''}
+    <button class="btn ghost" data-act="admin-leads">Actualiser</button>
+  </div>`; }
+const LD_Q={ prenom:'Prénom', nom:'Nom', cell:'Cellulaire', email:'Courriel', postal:'Code postal', km:'Kilométrage', condition:'État général', roulable:'Roule', accidents:'Accidents', titre:'Historique / titre', voyants:'Voyants',
+  ext:'Dommages extérieur', int:'Dommages intérieur', rouille:'Rouille', modifs:'Modifications', pneus:'Pneus', pneusAge:'Âge des pneus', mags:'Mags', cles:'Clés', odeur:'Odeur', couleur:'Couleur', transmission:'Transmission',
+  options:'Options cochées (CBB)', equipement:'Équipement déclaré', equipementNiv:'Équipement identifié par le NIV', propriete:'Propriétaire(s)', finance:'Financement', transaction:'Transaction', quand:'Vendre quand' };
+function ldVal(v){ if(Array.isArray(v)) return v.length?v.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(', '):'—'; if(v&&typeof v==='object') return JSON.stringify(v); return v===''||v==null?'—':String(v); }
+function ftDev(d,st){ const f=d.fast_track||st.fastTrack; return f?Object.assign({},f,{detail:st.fastTrackDetail||f.detail||null}):null; }
+function vAdminLead(){ const C=LD.cur;
+  if(LD.dbusy||!C) return `${topbar('Lead','ld-back')}<div class="wrap">${LD.derr?`<p style="color:var(--bad)">${esc(LD.derr)}</p>`:`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement du lead…</span></div></div>`}</div>`;
+  const d=C.dossier, st=d.state||{}, a=d.answers||st.answers||{}, p=C.profile||{}; const devInt=(d.valuation||{}).internal||((st.valuation||{}).internal); // ancien dossier fait sur un appareil Super Admin : le calcul était gardé avec le dossier
+  const snap=(C.valuations||[])[0]||(devInt?{internal:devInt, fast_track:ftDev(d,st), created_at:d.created_at, device:true}:null)||LD.recalc; const ftS=snap&&snap.fast_track; const ftF=d.fast_track||st.fastTrack;
+  const veh=[d.make,d.model,d.year].filter(Boolean).join(' '); const offers=(d.offers||[]).slice().sort((x,y)=>(y.at||0)-(x.at||0));
+  const pseudo={ valuation:{ internal: snap&&snap.internal }, fee: snap&&snap.internal&&snap.internal.fee, estimate:d.estimate };
+  const I=(snap&&snap.internal)||{}; const src=(snap&&snap.source)||null; const photos=(C.files||[]).filter(f=>f.url&&f.kind!=='document'); const docs=(C.files||[]).filter(f=>f.kind==='document');
+  return `${topbar('Lead','ld-back')}
+  <div class="wrap"><span class="stat info">Super Admin seulement</span>
+    <div class="card"><h2 style="margin:0">${esc(veh||'Véhicule')} <span class="muted" style="font-weight:500">${esc(d.trim||'')}</span></h2>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${ldPath(ftF)}<span class="stat info">${esc(LD_STATUS[d.status]||d.status||'—')}</span>${d.demo?'<span class="stat warn">Démo</span>':''}${d.archived?'<span class="stat warn">Archivé</span>':''}${d.inspek_token?'<span class="stat ok">Envoyé à 360inspek</span>':''}</div>
+      <div class="kv"><span class="k">NIV</span><span class="v num">${esc(d.vin||'—')}</span><span class="k">Kilométrage</span><span class="v num">${d.km?Number(d.km).toLocaleString(LOC())+' km':'—'}</span>
+        <span class="k">Reçu le</span><span class="v">${ldDate(d.created_at)}</span><span class="k">Dernière activité</span><span class="v">${ldDate(d.updated_at)}</span>
+        <span class="k">Provenance</span><span class="v">${esc(ldSource(src)||'Directe / inconnue')}</span>${src&&src.landing?`<span class="k">Page d'arrivée</span><span class="v small">${esc(src.landing)}</span>`:''}
+        <span class="k">Dossier</span><span class="v small num">${esc(d.app_car_id)}</span></div></div>
+    <div class="card"><h3>Client</h3><div class="kv">
+      <span class="k">Nom</span><span class="v">${esc(p.full_name||a.nom||d.prenom||'—')}</span>
+      <span class="k">Cellulaire</span><span class="v">${d.phone_e164?`<a href="tel:${esc(d.phone_e164)}" style="color:var(--acc)">${esc(fmtCell(d.phone_e164))}</a>${d.phone_verified?' ✓ confirmé':' (non confirmé)'}`:'—'}</span>
+      <span class="k">Courriel</span><span class="v">${(p.email||a.email)?`<a href="mailto:${esc(p.email||a.email)}" style="color:var(--acc)">${esc(p.email||a.email)}</a>`:'—'}</span>
+      <span class="k">Adresse</span><span class="v">${esc([p.address,p.city,p.postal||d.postal].filter(Boolean).join(', ')||'—')}</span>
+      <span class="k">Intention</span><span class="v">${esc(d.intent||st.intent||'—')}${d.wish?` · souhaite ${money(d.wish)}`:''}</span></div></div>
+    <div class="card"><h3>Pourquoi ce parcours</h3>
+      <p style="margin:0"><b>${ftF&&ftF.ok?'Parcours rapide':ftF?(ftF.raison==='soumission'?'Passé en soumission':'Passé à Julia en direct'):'—'}</b></p>
+      <p class="small" style="margin:0">${esc(ldReason(ftS||ftF))}</p>
+      ${ftS&&ftF&&!!ftS.ok!==!!ftF.ok?`<p class="small" style="margin:0;color:var(--bad)">Le serveur avait accepté le parcours rapide, mais l'app l'a retiré : ${esc(ldReason(ftF))}</p>`:''}
+      ${((d.valuation||{}).drapeaux||[]).length?`<p class="small" style="margin:6px 0 0;font-weight:600">Écarts signalés</p><ul class="clean">${d.valuation.drapeaux.map(x=>`<li><span>${esc(x)}</span></li>`).join('')}</ul>`:''}</div>
+    <div class="card"><h3>Montants</h3><div class="kv num">
+      <span class="k">Estimation affichée au client</span><span class="v">${d.estimate?money(d.estimate):'—'}</span>
+      ${st.initialBonus?`<span class="k">Boni 24 h</span><span class="v">+ ${money(st.initialBonus)}</span>`:''}
+      ${offers.length?`<span class="k">Meilleure offre du réseau</span><span class="v">${money(Math.max(...offers.filter(o=>(o.status||'valid')==='valid').map(o=>+o.amount||0),0))}</span>`:''}
+      ${d.final_offer?`<span class="k">Offre finale</span><span class="v">${money(d.final_offer)}</span>`:''}
+      ${d.accepted_at||st.initialAcceptedAt?`<span class="k">Acceptée le</span><span class="v">${ldDate(d.accepted_at||st.initialAcceptedAt)}</span>`:''}</div>
+      ${offers.length?`<p class="small" style="margin:6px 0 0;font-weight:600">Offres du réseau (360inspek)</p><div class="kv num">${offers.map(o=>`<span class="k">${ldDate(o.at)}${o.status&&o.status!=='valid'?` · ${esc(o.status==='withdrawn'?'retirée':o.status==='expired'?'expirée':o.status)}`:''}${o.final?' · finale':''}</span><span class="v">${money(+o.amount||0)}</span>`).join('')}</div>`:''}</div>
+    ${snap&&snap.internal?`${snap.recalc?`<p class="small" style="margin:0;color:var(--bad)">Calcul refait maintenant (le calcul d'origine n'a pas été gardé). Les comparables peuvent différer de ceux vus par le client.</p>`:snap.device?`<p class="small muted" style="margin:0">Calcul gardé avec le dossier (estimation faite sur un appareil Super Admin), le ${ldDate(snap.created_at)}.</p>`:`<p class="small muted" style="margin:0">Calcul fait par le serveur le ${ldDate(snap.created_at)}, exactement celui montré au client.${(C.valuations||[]).length>1?` ${C.valuations.length} calculs pour ce dossier (le plus récent ici).`:''}</p>`}
+      ${adminBreakdownHTML(pseudo)}
+      <div class="card"><span class="stat info">Super Admin seulement</span><h3>Données du calcul</h3><div class="kv">
+        <span class="k">Version identifiée par le NIV</span><span class="v">${esc(I.version_identifiee||'—')}${I.edition_speciale?' (édition spéciale)':''}</span>
+        <span class="k">Demande du marché</span><span class="v">${esc(I.demande||'—')}</span>
+        <span class="k">Source de la valeur wholesale</span><span class="v">${esc(I.source_wholesale==='offres'?'Offres réelles du réseau':I.source_wholesale==='mixte'?'Mixte (offres réseau + comparables)':'Annonces comparables')}</span>
+        ${I.wholesale_comparables?`<span class="k">Wholesale par comparables</span><span class="v num">${money(I.wholesale_comparables)}</span>`:''}
+        ${I.wholesale_offres_reseau?`<span class="k">Wholesale par offres réseau</span><span class="v num">${money(I.wholesale_offres_reseau)}</span>`:''}
+        <span class="k">Annonces retirées (trop loin du marché)</span><span class="v num">${I.excluded||0}</span>
+        <span class="k">Annonces trouvées le</span><span class="v">${ldDate(I.market_at)}</span></div>
+        ${(I.offres_reseau||[]).length?`<p class="small" style="margin:6px 0 0;font-weight:600">Offres réelles du réseau utilisées</p><div class="kv num">${I.offres_reseau.map(o=>`<span class="k">${esc([o.annee,o.version].filter(Boolean).join(' '))}${o.km?` · ${Number(o.km).toLocaleString(LOC())} km`:''}${o.date?` · ${esc(String(o.date).slice(0,10))}`:''}${o.ajustee&&o.ajustee!==o.offre?`<br><span class="small">ajustée : ${money(o.ajustee)}</span>`:''}</span><span class="v">${money(o.offre||0)}</span>`).join('')}</div>`:''}
+        ${(I.offres_reseau_retirees||[]).length?`<p class="small" style="margin:6px 0 0">Offres réseau retirées : ${I.offres_reseau_retirees.map(o=>`${money(o.offre||0)} (${esc(o.raison||'')})`).join('; ')}</p>`:''}</div>`
+    :`<div class="card"><h3>Calcul</h3><p class="small" style="margin:0">Le calcul d'origine de ce dossier n'a pas été gardé (dossier reçu avant le journal des estimations, déc. 2026).</p>
+      <button class="btn sec" data-act="ld-recalc" ${LD.rbusy?'disabled':''}>${LD.rbusy?'<span class="spin"></span> Calcul en cours…':'Refaire le calcul maintenant'}</button></div>`}
+    ${photos.length?`<div class="card"><h3>Photos (${photos.length})</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px">${photos.map(f=>`<a href="${esc(f.url)}" target="_blank" rel="noopener" style="display:block"><img src="${esc(f.url)}" alt="${esc(f.slot)}" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;border:1px solid #e5e5e5"><span class="small muted">${esc(f.kind==='dommage'?'Dommage '+String(f.slot).replace(/\D/g,''):(PHOTO_SLOTS.find(s=>s[0]===f.slot)||[,f.slot])[1])}</span></a>`).join('')}</div>
+      ${docs.length?`<p class="small" style="margin:6px 0 0">Documents : ${docs.map(f=>esc(f.name||f.slot)).join(', ')}</p>`:''}</div>`:`<div class="card"><h3>Photos</h3><p class="small muted" style="margin:0">Aucune photo envoyée.</p></div>`}
+    <div class="card"><h3>Réponses du client</h3><div class="kv">${Object.keys(a).filter(k=>a[k]!==undefined).sort((x,y)=>((Object.keys(LD_Q).indexOf(x)+1)||99)-((Object.keys(LD_Q).indexOf(y)+1)||99)).map(k=>`<span class="k">${esc(LD_Q[k]||k)}</span><span class="v" style="text-align:right">${esc(ldVal(a[k]))}</span>`).join('')}</div></div>
+    ${d.pickup||st.pickup?`<div class="card"><h3>Cueillette / dépôt</h3><div class="kv">${Object.entries(d.pickup||st.pickup).filter(([,v])=>v!=null&&v!=='').map(([k,v])=>`<span class="k">${esc(k)}</span><span class="v">${esc(ldVal(v))}</span>`).join('')}</div></div>`:''}
+    <div class="card"><h3>Historique</h3><div class="kv">
+      ${(C.valuations||[]).slice().reverse().map(v=>`<span class="k">${ldDate(v.created_at)}</span><span class="v">Estimation calculée${v.internal?` · ${money(v.internal.offer||0)}`:''}${v.fast_track?` · ${v.fast_track.ok?'rapide':esc(LD_RAISON[v.fast_track.raison]||v.fast_track.raison||'')}`:''}</span>`).join('')}
+      ${(C.events||[]).map(e=>`<span class="k">${ldDate(e.at)}</span><span class="v">${e.type==='statut'?`${esc(LD_STATUS[(e.data||{}).de]||(e.data||{}).de||'début')} → ${esc(LD_STATUS[(e.data||{}).a]||(e.data||{}).a||'—')}`:e.type==='annulation'?`Annulation ${esc((e.data||{}).decision==='confirmed'?'confirmée':'refusée')}`:esc(e.type)}</span>`).join('')}</div></div>
   </div>`; }
 
 /* ============ MON PROFIL (icône en haut à droite de Mon garage) ============ */
@@ -1628,6 +1747,7 @@ function vProfile(){ const pv=PV.get(); const on=!!(pv&&pv.token);
     ${on?`${profileCardHTML()}
       <div class="acct"><span>Connecté · <b class="num">${esc(fmtCell(pv.phone))}</b></span><button class="lnk small" data-act="logout">Me déconnecter</button></div>`
       :`<div class="card"><h3>Connectez-vous</h3><p class="muted small" style="margin:0">Connectez-vous avec votre cellulaire pour voir votre profil et votre garage sur tous vos appareils.</p><button class="btn pri" data-act="login">Me connecter avec mon cellulaire</button></div>`}
+    ${IS_ADMIN?`<button class="btn sec" data-act="admin-leads">📥  Leads entrants (Super Admin)</button>`:''}
     ${IS_ADMIN?`<button class="btn sec" data-act="admin-cancels">🛑  Demandes d'annulation (Super Admin)</button>`:''}
     ${IS_ADMIN?`<button class="btn sec" data-act="admin-settings">⚙️  Réglages Super Admin (parcours rapide et marge)</button>`:''}
   </div>`; }
@@ -1769,7 +1889,7 @@ async function saveSettingsUI(settings){ SET.data=settings; SET.busy=true; SET.e
 
 function setTabsH(){ const t=document.querySelector('#tabs .tabs'); if(t) document.documentElement.style.setProperty('--tabs-h', t.offsetHeight+'px'); }
 addEventListener('resize', setTabsH);
-function renderTabs(){ const t=['garage','settings','profile'].includes(S.screen)?'garage':'sell'; const n=S.cars.filter(c=>!c.archived&&c.status==='offre'&&Date.now()<c.expiresAt).length;
+function renderTabs(){ const t=['garage','settings','profile','admin-cancels','admin-leads','admin-lead'].includes(S.screen)?'garage':'sell'; const n=S.cars.filter(c=>!c.archived&&c.status==='offre'&&Date.now()<c.expiresAt).length;
   $('#tabs').innerHTML=`<nav class="tabs"><div class="in">
    <button class="tab ${t==='sell'?'on':''}" data-act="tab-sell"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 13l2-6a2 2 0 012-1.4h10A2 2 0 0119 7l2 6v5h-3m-12 0H3v-5m3 5a2 2 0 104 0m4 0a2 2 0 104 0M3 13h18"/></svg>Vendre</button>
    <button class="tab ${t==='garage'?'on':''}" data-act="tab-garage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21V9l9-6 9 6v12M7 21v-7h10v7M7 17h10"/></svg>Mon garage${n?`<span class="badge">${n}</span>`:''}</button>
@@ -1863,6 +1983,14 @@ document.addEventListener('click', async e=>{
   else if(a==='cancel-withdraw'){ const c=S.current; if(c.cancelRequest) c.cancelRequest=Object.assign({}, c.cancelRequest, {status:'withdrawn', withdrawnAt:Date.now()}); await Store.save(c); Cloud.flush(c); toast('Demande d\'annulation retirée. Votre dossier continue.'); rerender(); }
   else if(a==='arch-expired'){ const list=S.cars.filter(c=>!c.archived&&carGroup(c)==='expire'); for(const c of list){ c.archived=true; c.archivedAt=Date.now(); await Store.save(c); Cloud.flush(c); } S.gf=null; toast(`${list.length} auto${list.length>1?'s':''} archivée${list.length>1?'s':''}.`); rerender(); }
   else if(a==='admin-cancels'){ if(!IS_ADMIN) return; go('admin-cancels'); loadCancelsUI(); }
+  else if(a==='admin-leads'){ if(!IS_ADMIN) return; go('admin-leads'); loadLeadsUI(false); }
+  else if(a==='ld-search'){ if(!IS_ADMIN) return; LD.q=(($('#ldQ')||{}).value||'').trim(); loadLeadsUI(false); }
+  else if(a==='ld-demo'){ LD.demo=!LD.demo; loadLeadsUI(false); }
+  else if(a==='ld-arch'){ LD.archived=!LD.archived; loadLeadsUI(false); }
+  else if(a==='ld-more'){ loadLeadsUI(true); }
+  else if(a==='ld-open'){ if(!IS_ADMIN) return; openLeadUI(el.dataset.id); }
+  else if(a==='ld-back'){ go('admin-leads'); if(!LD.items.length) loadLeadsUI(false); }
+  else if(a==='ld-recalc'){ if(!IS_ADMIN) return; recalcLeadUI(); }
   else if(a==='ca-show'){ CA.show=el.dataset.v; rerender(); }
   else if(a==='ca-decide'){ if(!IS_ADMIN) return; decideCancel(el.dataset.id, el.dataset.v); }
   else if(a==='ca-go'){ if(!IS_ADMIN) return; decideCancelGo(el.dataset.id, el.dataset.v, el); }
@@ -2063,7 +2191,7 @@ async function runValuation(){ const d=S.draft, v=d.vehicle, a=d.answers; S.load
   try{
     const headers={'content-type':'application/json'}; const ak=adminKey(); if(ak) headers['x-admin-key']=ak;
     const [e, flags] = await Promise.all([
-      fetch(BASE+'/api/estimate',{method:'POST',headers,body:JSON.stringify({vin:d.vin, vehicle:v, answers:a})})
+      fetch(BASE+'/api/estimate',{method:'POST',headers,body:JSON.stringify({vin:d.vin, vehicle:v, answers:a, car_id:d.replaces||d.id, source:LEAD_SOURCE||null, lang:EN()?'en':'fr'})})
         .then(async r=>{ const j=await r.json().catch(()=>({error:'HTTP '+r.status})); if(!r.ok){ const er=new Error(j.error||'erreur'); er.code=r.status===429?'rate_limited':/ANTHROPIC_API_KEY/.test(j.error||'')?'no_key':'unavailable'; throw er; } return j; }),
       photoFlags(d, v),
     ]);

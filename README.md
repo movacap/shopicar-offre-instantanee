@@ -18,6 +18,17 @@ Vercel du site principal (projet `shopicar-website`, équipe Movacap) vers ce pr
   `sc_ak` (Super Admin). Le jeton du cellulaire et la clé Super Admin ne sont plus dans le stockage de la page.
 - Anciennes adresses : avec `GARAGE_REDIRECT=1`, `ai.shopicar.com/…` → 308 vers `https://www.shopicar.com/fr-ca/garage/…` (mêmes paramètres).
 
+## Super Admin : Leads entrants (déc. 2026)
+Mon garage → « 📥 Leads entrants (Super Admin) » : tous les dossiers de l'app (base Shopicar `offer_dossiers`), les plus récents d'abord, 50 à la fois,
+recherche (NIV, marque, modèle, prénom, cellulaire, code postal), démo et archivés exclus par défaut. Chaque lead montre : client, provenance (QR, utm,
+partenaire, page d'arrivée), parcours (rapide / soumission / Julia en direct) et **la raison en clair**, montants et offres du réseau, le calcul interne
+complet (`adminBreakdownHTML` : détail, marge, wholesale, frais, CBB, comparables avec liens), les données du calcul, photos (liens 24 h), réponses, historique.
+- **Journal des estimations** : `api/estimate.js` envoie chaque estimation calculée (client, interne, décision du parcours avec sa raison et son détail,
+  provenance, langue, `car_id`) à `offer-dossier` action `valuation-log` → table `offer_valuations` (service role seulement). C'est le calcul exact vu par le client.
+- Dossiers d'avant le journal : le calcul gardé avec le dossier s'il a été fait sur un appareil Super Admin, sinon « Refaire le calcul maintenant » (mêmes règles, cache de 7 jours).
+- Fonction `offer-dossier` (projet Supabase djvaddbeeascwteetdeq, source copiée dans `supabase/functions/offer-dossier/`, déployée à la main) :
+  actions `admin-leads` / `admin-lead` (passent par `api/dossier.js`, clé Super Admin vérifiée) et `valuation-log` (serveur seulement, jamais accepté par `api/dossier.js`).
+
 ## Structure
 - `index.html` : toute l'app (HTML/CSS/JS, aucune compilation)
 - `api/ai.js` : fonction serverless qui appelle l'API Anthropic (décodage NIV, lecture de photo, chat « Julia » de l'app)

@@ -6,9 +6,21 @@ import { valuate, clientView, internalView } from './_lib/valuation.js';
 import { fastTrack } from './_lib/eligibility.js';
 import { loadSettings } from './_lib/settings.js';
 
+// Déc. 2026 : chaque estimation calculée est gardée dans la base Shopicar (table offer_valuations, fonction offer-dossier)
+// pour la vue Super Admin « Leads entrants » : comparables avec liens, calcul complet, décision du parcours et sa raison.
+// Jamais bloquant pour le client (2,5 s au plus, erreurs ignorées).
+const DOSSIER_FN = 'https://djvaddbeeascwteetdeq.supabase.co/functions/v1/offer-dossier';
+async function logValuation(row) {
+  const secret = process.env.OFFER_DB_SECRET; if (!secret) return;
+  try {
+    await fetch(DOSSIER_FN, { method: 'POST', signal: AbortSignal.timeout(2500),
+      headers: { 'content-type': 'application/json', 'x-db-secret': secret }, body: JSON.stringify({ action: 'valuation-log', ...row }) });
+  } catch (e) { console.warn('[estimate] journal', e?.message || e); }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST seulement' });
-  const { vin, vehicle = {}, answers = {}, prefetch = false } = req.body || {};
+  const { vin, vehicle = {}, answers = {}, prefetch = false, car_id = null, source = null, lang = null } = req.body || {};
   // Déc. 2026 : recherche des comparables lancée d'avance dès que le kilométrage est connu (rien n'est renvoyé au client).
   if (prefetch) {
     try { const m = await getMarket({ vin, vehicle, km: answers && answers.km }); return res.status(200).json({ ok: true, cached: !!m.cached }); }
@@ -18,6 +30,8 @@ export default async function handler(req, res) {
     const v = await valuate({ vin, vehicle, answers });
     const ft = fastTrack({ vehicle, answers, calc: v.calc, market: v.market, settings: await loadSettings() });
     const out = { ok: true, ...clientView(v), fastTrack: { ok: ft.ok, raison: ft.raison || null } };
+    await logValuation({ car_id, vin, vehicle, answers, client: clientView(v), internal: internalView(v),
+      fast_track: { ok: ft.ok, raison: ft.raison || null, detail: ft.detail || null }, source, lang });
     if (isAdmin(req)) out.fastTrackDetail = ft.detail || null;
     if (isAdmin(req)) out.internal = internalView(v);
     res.setHeader('cache-control', 'no-store');
