@@ -1587,7 +1587,8 @@ function vAccept(){ const c=S.current; const pk=c.pickup||{}; const fin=c.answer
     <div class="card stp ${dOk?'ok':''}" id="docsAsk">${head(1,dOk,'Vos documents','Prenez une photo claire de chaque document.')}
       ${docsHTML(c)}
     </div>
-    <div class="card stp">${head(2,c.status==='payee','Votre paiement','Vous êtes payé le jour même.').replace(/<span class="stp-s[^>]*>[^<]*<\/span>/,'')}
+    ${photoSlotsHTML(c, head(2,photosDone(c),'Vos photos (facultatif)','Ajoutez des photos de votre auto si vous le souhaitez : elles accélèrent la validation.').replace(/<span class="stp-s[^>]*>[^<]*<\/span>/,photosDone(c)?'<span class="stp-s ok">Complété</span>':'<span class="stp-s">Facultatif</span>'))}
+    <div class="card stp">${head(3,c.status==='payee','Votre paiement','Vous êtes payé le jour même.').replace(/<span class="stp-s[^>]*>[^<]*<\/span>/,'')}
       <div class="pay"><div><b>1</b><span>${isDrop?'Vous déposez votre auto à l\'heure choisie':'On arrive à l\'heure choisie'}</span></div><div><b>2</b><span>Inspection rapide de 15 à 20 minutes</span></div><div><b>3</b><span>Virement de ${money(amt)}${fin?' (moins le solde du prêt)':''} le jour même</span></div></div>
     </div>
     <button class="btn pri big" data-act="confirm-pickup" ${dOk&&pkOk?'':'disabled'}>${c.status==='planifiee'?'Mettre à jour mon dossier':'Envoyer mon dossier'}</button>
@@ -2472,11 +2473,13 @@ async function ensureLead(c){ if(c.search&&c.search.leadToken) return c.search.l
 async function sendAcceptDossier(c, withDocs){ if(DEMO_OFFERS) return; const tok=(c.search&&c.search.leadToken)||c.inspekToken; if(!tok) return;
   const B=BLOBS[c.id]&&!Array.isArray(BLOBS[c.id])?BLOBS[c.id]:{slots:{},dmg:[]}; const D=B.docs||{}; const documents=[];
   if(withDocs) for(const [k,label] of docsNeed(c)){ const d=D[k]; if(d&&d.blob) documents.push({ type:k, label, name:d.name, mime:d.mime, data:await blobToB64(d.blob) }); }
+  const photos=[]; if(withDocs){ for(const [k] of PHOTO_SLOTS){ if(B.slots[k]) photos.push(await blobToB64(B.slots[k])); else if(c.slots&&c.slots[k]&&String(c.slots[k]).startsWith('data:')) photos.push(String(c.slots[k]).split(',')[1]); }
+    for(let i=0;i<(c.dmg||[]).length;i++){ if(B.dmg[i]) photos.push(await blobToB64(B.dmg[i])); else if(String(c.dmg[i]).startsWith('data:')) photos.push(String(c.dmg[i]).split(',')[1]); } }
   const notes=[`Le client a accepté l'offre ferme de ${money(c.finalOffer||c.offer)}.`];
   if(pickupOk(c)) notes.push(`Rendez-vous choisi par le client : ${pickupLabel(c)}.`);
   if(withDocs && Object.keys(c.docs||{}).length) notes.push(`Documents fournis dans l'app : ${docsNeed(c).filter(n=>(c.docs||{})[n[0]]).map(n=>n[1]).join(', ')}.`);
   const answers=Object.assign({}, c.answers, c.answers.nom?{prenom:c.answers.nom}:{});
-  try{ await leadApi({action:'create', lead:{ app_car_id:c.id, vin:c.vin, vehicle:c.vehicle, answers, estimate:c.estimate, documents, intent:c.intent||'meilleur_prix',
+  try{ await leadApi({action:'create', lead:{ app_car_id:c.id, vin:c.vin, vehicle:c.vehicle, answers, estimate:c.estimate, documents, ...(photos.length?{photos}:{}), intent:c.intent||'meilleur_prix',
       accepted:true, accepted_amount:c.finalOffer||c.offer, conf:confNo(c), ...(withDocs&&docsOk(c)?{complete:true}:{}), valuation:{ drapeaux:notes } }});
     if(pickupOk(c)) await leadApi({action:'pickup', token:tok, ...pickupApi(c)}).catch(()=>{});
   }catch(e){ console.warn('[dossier offre ferme]', e.message); } }
