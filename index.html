@@ -1076,7 +1076,7 @@ function statusInfo(c){ const exp = (['offre','a_valider'].includes(c.status) ||
   if(exp) return {cls:'bad',txt:'Offre expirée'};
   if(c.status==='annulee') return {cls:'bad',txt:'Transaction annulée'};
   if(cancelPending(c)) return {cls:'warn',txt:'Annulation demandée · en attente'};
-  return ({estimation:(c.prep||c.initialAcceptedAt)&&!c.wantMore?{cls:'todo',txt:c.initialAcceptedAt?'Offre acceptée · dossier à compléter':'Dossier à compléter'}:(isFast(c)&&!c.wantMore?{cls:'ok',txt:'Offre prête'}:{cls:'info',txt:'Offre initiale prête'}), recherche:{cls:'info',txt:(c.search||{}).intent==='initial'?'Validation en cours':'Julia travaille pour vous'},
+  return ({estimation:(c.prep||c.initialAcceptedAt)&&!c.wantMore?{cls:'todo',txt:c.initialAcceptedAt?'Offre acceptée · dossier à compléter':'Dossier à compléter'}:(isFast(c)&&!c.wantMore?{cls:'ok',txt:'Offre prête'}:{cls:'info',txt:'Offre initiale prête'}), recherche:(c.search||{}).validation==='rejected'?{cls:'warn',txt:'Un conseiller vous appelle'}:{cls:'info',txt:(c.search||{}).intent==='initial'?'Validation en cours':'Julia travaille pour vous'},
     offre:{cls:'ok',txt:c.estimate?'Offre ferme prête':'Offre ferme active'}, a_valider:{cls:'warn',txt:'Offre préliminaire'}, acceptee:{cls:'info',txt:'Acceptée · documents'}, refusee:{cls:'bad',txt:'Offre refusée'}, inspectee:{cls:'ok',txt:'Vendue'}, planifiee:{cls:'info',txt:(c.pickup||{}).lieu==='Garage partenaire près de chez moi'?'Dépôt planifié':'Cueillette planifiée'}, payee:{cls:'ok',txt:'Vendue'}})[c.status]||{cls:'info',txt:c.status}; }
 // Le bonus 24 h ne s'applique qu'aux anciennes offres fermes (avant le parcours estimation → meilleure offre).
 function bonusStart(c){ return c.estimate ? (c.officialAt||c.offerAt||c.createdAt) : c.createdAt; } // nouveau parcours : 24 h à partir de l'offre officielle
@@ -1329,10 +1329,12 @@ function vValidation(c){ const s=c.search||{}; const canNotify='Notification' in
   return `${topbar('Validation de votre offre','tab-garage')}
   <div class="wrap">
     ${vehHead(c)}
-    <div><h2 style="font-size:24px">C'est noté! Un conseiller valide votre offre.</h2>
-    <p class="muted" style="margin:6px 0 0">Vous avez choisi votre offre initiale de <b class="num">${money(c.estimate)}</b>. Nous vérifions que vos photos, vos dommages et vos documents sont conformes, puis nous vous confirmons votre offre ferme ici et par texto.</p></div>
+    ${s.validation==='rejected'?`<div><h2 style="font-size:24px">Un conseiller va vous appeler.</h2>
+    <p class="muted" style="margin:6px 0 0">Après la vérification de votre dossier, votre offre ne peut pas être confirmée telle quelle. Un conseiller Shopicar vous appelle pour vous expliquer pourquoi et vous proposer la suite. Vous restez libre de refuser.</p></div>`
+    :`<div><h2 style="font-size:24px">C'est noté! Un conseiller valide votre offre.</h2>
+    <p class="muted" style="margin:6px 0 0">Vous avez choisi votre offre initiale de <b class="num">${money(c.estimate+(c.initialBonus||0))}</b>. Nous vérifions que vos photos, vos dommages et vos documents sont conformes, puis nous vous confirmons votre offre ferme ici et par texto.</p></div>
     <div class="jlive" id="liveMsg"><div class="jl-pulse sm"><div class="julia-av">J</div></div>
-      <div class="txt"><b>Validation en cours</b><span>Un conseiller Shopicar vérifie vos photos et vos documents.</span></div><div class="jl-bar"><i></i></div></div>
+      <div class="txt"><b>Validation en cours</b><span>Un conseiller Shopicar vérifie vos photos et vos documents.</span></div><div class="jl-bar"><i></i></div></div>`}
     ${pickupOk(c)?pickupCardHTML(c, (c.pickup||{}).lieu===PK_DROP?'Votre dépôt est réservé':'Votre rendez-vous est réservé'):''}
     <div class="card"><h3>Ce qu'on valide</h3>${validationListHTML(c)}
       <p class="muted small" style="margin:0">Si un point diffère, nous vous expliquons l'écart avant de vous proposer une offre ajustée. Vous restez libre de refuser.</p></div>
@@ -2332,8 +2334,10 @@ async function pollLead(c){ const s=c.search; if(!s||!s.leadToken||polling[c.id]
     const b=bestOffer(c);
     if(c.status==='recherche' && s.status==='done' && b){ c.status='offre'; c.offer=b.amount; c.expiresAt=b.expiresAt; c.offerAt=b.at; c.officialAt=Date.now(); setTimeout(()=>autoAccept(c),0); }
     else if(c.status==='offre'){ if(b){ c.offer=b.amount; c.expiresAt=b.expiresAt; } else { c.status='recherche'; s.status='running'; } }
-    const changed = added.length || c.status!==wasStatus || JSON.stringify(j.offers)!==s._last; s._last=JSON.stringify(j.offers);
-    if(changed){ await Store.save(c); onFeed(c, prev, added, wasStatus); }
+    // Décision du conseiller dans desk.shopicar.com : validée (l'offre ferme arrive dans j.offers) ou refusée (un conseiller appelle le client)
+    const dv=(((j.payload||{}).last_lead||{}).validation||{}).status||null; const vChanged = dv!==(s.validation||null); s.validation=dv;
+    const changed = added.length || vChanged || c.status!==wasStatus || JSON.stringify(j.offers)!==s._last; s._last=JSON.stringify(j.offers);
+    if(changed){ await Store.save(c); onFeed(c, prev, added, wasStatus); if(vChanged && c.status==='recherche' && ((S.current&&S.current.id===c.id) || ['garage','home'].includes(S.screen))) rerender(); }
   }catch(e){ /* réseau : on réessaie au prochain tour */ }
   polling[c.id]=false; }
 function onFeed(c, prev, added, wasStatus){

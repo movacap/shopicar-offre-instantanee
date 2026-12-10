@@ -2,6 +2,11 @@
    exact : texte français → anglais. rules : gabarits avec parties variables ($1, $2…). Régénérer avec i18n/build.py. */
 window.I18N_EN = {
 "exact": {
+". Nous vérifions que vos photos, vos dommages et vos documents sont conformes, puis nous vous confirmons votre offre ferme ici et par texto.": ". We check that your photos, damage and documents are in order, then we confirm your firm offer here and by text.",
+"Nous vérifions que vos photos, vos dommages et vos documents sont conformes, puis nous vous confirmons votre offre ferme ici et par texto.": "We check that your photos, damage and documents are in order, then we confirm your firm offer here and by text.",
+"Un conseiller vous appelle": "An advisor will call you",
+"Un conseiller va vous appeler.": "An advisor will call you.",
+"Après la vérification de votre dossier, votre offre ne peut pas être confirmée telle quelle. Un conseiller Shopicar vous appelle pour vous expliquer pourquoi et vous proposer la suite. Vous restez libre de refuser.": "After reviewing your file, your offer can't be confirmed as is. A Shopicar advisor will call you to explain why and suggest next steps. You remain free to decline.",
 "Version française": "Version française",
 "English version": "English version",
 "Expirée": "Expired",
