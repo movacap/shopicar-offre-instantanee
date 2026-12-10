@@ -2511,7 +2511,10 @@ function startMic(){ if(!SR||micOn) return; const inp=$('#jin'); if(!inp) return
     r.start(); micOn=true; micUi(); }
   catch(e){ micOn=false; micRec=null; toast('La dictée n\'est pas disponible sur ce navigateur.'); } }
 function stopMic(){ if(micRec){ try{ micRec.stop(); }catch(e){} } }
-async function sendJulia(){ const inp=$('#jin'); const t=(inp&&inp.value||'').trim(); if(!t||jBusy) return; if(JI){ inp.value=''; jiAnswer(t, t); return; } S.chat.push({role:'user',content:t}); jBusy=true; renderJulia(true);
+async function sendJulia(){ const inp=$('#jin'); const t=(inp&&inp.value||'').trim(); if(!t||jBusy) return; if(JI){ inp.value=''; jiAnswer(t, t); return; }
+  // Un NIV dans la conversation : Julia démarre l'évaluation et le décode tout de suite
+  const vinTxt=(t.toUpperCase().replace(/[\s-]+/g,' ').match(/\b[A-HJ-NPR-Z0-9]{17}\b/)||[])[0];
+  if(vinTxt && !(S.current&&S.current.estimate)){ inp.value=''; jiStart(false); jiAnswer(vinTxt, t); return; } S.chat.push({role:'user',content:t}); jBusy=true; renderJulia(true);
   const sys=`Tu es Julia, conseillère de Shopicar, entreprise québécoise qui achète les véhicules des particuliers. Tu écris comme par texto : 1 à 3 phrases, chaleureuse, français québécois neutre, vouvoiement (toujours « vous », jamais « tu »), pas d'emoji en excès.
 Règles : ${!(S.current&&!S.current.estimate)?'l\'offre est basée sur les données du marché (véhicules semblables à vendre au Québec) et les caractéristiques du véhicule; ne parle jamais de marge, de valeur wholesale, de frais internes ni du modèle d\'affaires de Shopicar; ensuite Shopicar cherche le meilleur prix et seules les offres validées par Shopicar comptent. Ce n\'est pas une enchère et tu ne nommes jamais d\'acheteur ou de concessionnaire;':'l\'offre est ferme et sans négociation, basée sur la valeur wholesale moins le frais Shopicar ('+money(FEE_MIN)+' à '+money(FEE_MAX)+' selon la valeur, montant exact dans le dossier);'} si le client veut faire évaluer un véhicule, obtenir une offre ou vendre une auto (pour une nouvelle auto ou une auto pas encore évaluée), réponds UNIQUEMENT par le mot-clé [EVALUER] et rien d'autre : l'app lui pose alors les questions du formulaire; ne pose jamais toi-même les questions d'évaluation; ne change jamais un montant et ne promets rien hors des conditions (Carfax conforme, état confirmé par inspection de 15 à 20 min, aucune dette non déclarée au RDPRM). Si le client veut discuter du prix ou parler à quelqu'un, propose un conseiller (bouton « ${S.current&&S.current.estimate?'Parler à un conseiller Shopicar':'Planifier un appel'} »). Sans NIV : il est au bas du pare-brise côté conducteur, sur le montant de la porte conducteur, sur le certificat d'immatriculation SAAQ ou la carte d'assurance; on peut aussi prendre une photo dans l'app. Paiement par virement le jour de la cueillette; on rembourse le prêteur directement.
 ${juliaContext()}${EN()?`\nLANGUE : le client utilise la version anglaise de l'app. Réponds toujours en anglais canadien, ton poli et professionnel, mêmes règles (montants au format $12,500).`:''}`;
@@ -2589,8 +2592,11 @@ async function jiAnswer(val, shown){ const id=JI.cur, q=jiQ(id); if(!id||!q) ret
     if(!hit){ jiErr('Choisissez une des réponses ci-dessous.'); return; } val=hit; }
   if(t==='multi' && !Array.isArray(val)){ jiErr('Choisissez une ou plusieurs réponses ci-dessous, puis « Continuer ».'); return; }
   JI.cur=null;
-  if(id==='_vin'){ if(txt===q.alt){ JI.vinDone=true; d.vin=''; d.vehicle={}; return jiAsk(); }
-    const vin=txt.toUpperCase().replace(/[^A-Z0-9]/g,''); if(vin.length!==17 || /[IOQ]/.test(vin)){ JI.cur=id; jiErr('Le NIV doit avoir 17 caractères (lettres I, O, Q exclues). Vérifiez-le ou choisissez « Je n\'ai pas mon NIV ».'); return; }
+  // Un NIV donné à n'importe quelle question sur le véhicule (« decode mon VIN 2HGFC… ») : Julia le décode au lieu de redemander l'année
+  const vinIn = (txt.toUpperCase().replace(/[\s-]+/g,' ').match(/\b[A-HJ-NPR-Z0-9]{17}\b/)||[])[0] || null;
+  if(vinIn && ['_year','_make','_model','_trim','_trimtxt','_vehok'].includes(id)){ JI.trimDone=false; JI.optDone=false; JI.trimTxt=false; JI.vehAsk=false; }
+  if(id==='_vin' || (vinIn && ['_year','_make','_model','_trim','_trimtxt','_vehok'].includes(id))){ if(id==='_vin' && txt===q.alt){ JI.vinDone=true; d.vin=''; d.vehicle={}; return jiAsk(); }
+    const vin=vinIn || txt.toUpperCase().replace(/[^A-Z0-9]/g,''); if(vin.length!==17 || /[IOQ]/.test(vin)){ JI.cur='_vin'; jiErr('Le NIV doit avoir 17 caractères (lettres I, O, Q exclues). Vérifiez-le ou choisissez « Je n\'ai pas mon NIV ».'); return; }
     d.vin=vin; d.vinOk=vinCheck(vin); jBusy=true; renderJulia(true); let veh=null;
     try{ const r=await fetch(BASE+'/api/vin?vin='+encodeURIComponent(vin)); const j=await r.json(); if(r.ok && j.found && j.vehicle) veh=j.vehicle; }catch(e){}
     jBusy=false; const loc=localDecode(vin); d.vehicle = veh || { year:loc.year||'', make:loc.make||'', model:'', trim:'' }; JI.vinDone=true;
