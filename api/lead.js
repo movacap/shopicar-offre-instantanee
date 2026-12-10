@@ -4,7 +4,7 @@
 import { valuate, internalView } from './_lib/valuation.js';
 
 const FN = 'https://mffgahqikvvqdhblfrfn.supabase.co/functions/v1/shopicar-lead';
-const ACTIONS = new Set(['create', 'status', 'accept', 'callback', 'pickup', 'rdv']);
+const ACTIONS = new Set(['create', 'status', 'accept', 'initial-accept', 'callback', 'pickup', 'rdv']);
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Méthode non permise' });
