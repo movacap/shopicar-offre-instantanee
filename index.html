@@ -1809,7 +1809,10 @@ const ldDealHTML = (o, ft, x) => { const d=ldDeal(o, ft, x); return `<span class
 function ldHistory(o, ft, d){ d=d||{}; const H=[]; const fast=isFt(ft); const ctr=fast&&!!(d.wantMore||d.initialRefusedAt); // contre-offre : le client avait refusé l'offre initiale
   if(d.created_at) H.push({at:d.created_at, t:fast?'Offre initiale montrée au client (parcours rapide)':'Estimation montrée au client', amt:+d.estimate||0, by:'App (calcul automatique)'});
   if(d.initialRefusedAt) H.push({at:d.initialRefusedAt, t:'Client refuse l\'offre initiale (veut plus)', amt:+d.initialRefusedAmount||0, by:'Client'});
-  if(d.wish) H.push({at:d.wishAt||null, t:'Prix souhaité par le client', amt:+d.wish, by:'Client'});
+  if(d.wish) H.push({at:d.wishAt||null, t:`Prix souhaité par le client${d.wishWhy?` — « ${String(d.wishWhy).slice(0,160)} »`:''}`, amt:+d.wish, by:'Client'});
+  if(d.estFb==='yes') H.push({at:d.estFbAt||null, t:'Client vendrait au prix de l\'estimation', amt:+d.estimate||0, by:'Client'});
+  if(d.estBeat) H.push({at:d.estBeatAt||null, t:`Offre reçue d'un autre acheteur (déclarée par le client)${d.estWho?` : ${d.estWho}`:''} — prix à battre`, amt:+d.estBeat, by:'Client'});
+  for(const b of (d.netOffers||[])) H.push({at:b.at||null, t:'Offre d\'un acheteur du réseau (Julia en direct)', amt:+b.amount||0, by:b.by||b.buyer||'Réseau Shopicar'});
   let nDesk=0;
   for(const e of ((o&&o.events)||[])){
     if(e.type==='desk-offer'){ nDesk++; H.push({at:e.at, amt:+e.amount||0, by:e.by||'desk', t: nDesk>1?'Nouvelle offre officielle (remplace la précédente)':ctr?'Contre-offre envoyée (desk)':'Estimation convertie en offre officielle (desk)'}); }
@@ -1821,13 +1824,16 @@ function ldHistory(o, ft, d){ d=d||{}; const H=[]; const fast=isFt(ft); const ct
     else if(e.type==='pickup'||e.type==='rdv') H.push({at:e.at, by:'Client', t:`Rendez-vous choisi${e.when?` : ${e.when}`:''}${e.where?` · ${e.where}`:''}`});
   }
   for(const f of ((o&&o.offers)||[])){
+    if(!f.final) H.push({at:f.at, amt:+f.amount, by:f.by||'Réseau Shopicar', t:`Offre reçue d'un acheteur du réseau${f.note?` — « ${String(f.note).slice(0,120)} »`:''}`});
     if(f.response==='accepted') H.push({at:f.responded_at, amt:+f.amount, by:'Client', t:'Client accepte l\'offre ferme'});
     if(f.withdrawn_at) H.push({at:f.withdrawn_at, amt:+f.amount, by:'desk', t:'Offre retirée (remplacée ou annulée)'});
     else if(f.final&&f.response==='pending'&&f.expires_at&&Date.parse(f.expires_at)<=Date.now()) H.push({at:f.expires_at, amt:+f.amount, by:'—', t:'Offre ferme expirée sans réponse'});
   }
-  return H.filter(h=>h.at).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)); }
+  const dated=H.filter(h=>h.at).sort((a,b)=>(typeof a.at==='number'?a.at:Date.parse(a.at))-(typeof b.at==='number'?b.at:Date.parse(b.at)));
+  const und=H.filter(h=>!h.at).map(h=>({...h, nodate:true}));
+  return dated.length?[dated[0], ...und, ...dated.slice(1)]:und; }
 function ldHistoryHTML(o, ft, d){ const H=ldHistory(o, ft, d); if(!H.length) return '<p class="muted small" style="margin:0">Aucun historique.</p>';
-  return `<ul class="hist">${H.map(h=>`<li><span class="t">${esc(ldDate(h.at))}</span><span><b>${esc(h.t)}</b>${h.amt?` · <b class="num">${money(h.amt)}</b>`:''}<br><span class="by">par ${esc(h.by)}</span></span></li>`).join('')}</ul>`; }
+  return `<ul class="hist">${H.map(h=>`<li><span class="t">${h.nodate?'heure non enregistrée':esc(ldDate(h.at))}</span><span><b>${esc(h.t)}</b>${h.amt?` · <b class="num">${money(h.amt)}</b>`:''}<br><span class="by">par ${esc(h.by)}</span></span></li>`).join('')}</ul>`; }
 function vAdminLeads(){ const L=LD.items;
   return `${topbar('Leads entrants','tab-garage')}
   <div class="wrap"><span class="stat info">Super Admin seulement</span>
@@ -1872,7 +1878,7 @@ function vAdminLead(){ const C=LD.cur;
         <span class="k">Dossier</span><span class="v small num">${esc(d.app_car_id)}</span></div></div>
     <div class="card"><h3 style="margin:0">Historique des offres</h3>
       <p class="muted small" style="margin:0">Estimation ou offre initiale, offres officielles et contre-offres envoyées de desk, acceptations et validations, avec qui et quand.</p>
-      ${ldHistoryHTML(C.offers360, ftS||ftF, {created_at:d.created_at, estimate:d.estimate, wantMore:!!st.wantMore, initialRefusedAt:st.initialRefusedAt, initialRefusedAmount:st.initialRefusedAmount, wish:st.wish||d.wish})}</div>
+      ${ldHistoryHTML(C.offers360, ftS||ftF, {created_at:d.created_at, estimate:d.estimate, wantMore:!!st.wantMore, wishAt:st.wishAt, wishWhy:st.wishWhy, estFb:st.estFb, estFbAt:st.estFbAt, estBeat:st.estBeat, estBeatAt:st.estBeatAt, estWho:st.estWho, netOffers:C.offers360?[]:(d.offers||[]).filter(o=>!o.final), initialRefusedAt:st.initialRefusedAt, initialRefusedAmount:st.initialRefusedAmount, wish:st.wish||d.wish})}</div>
     <div class="card"><h3>Client</h3><div class="kv">
       <span class="k">Nom</span><span class="v">${esc(p.full_name||a.nom||d.prenom||'—')}</span>
       <span class="k">Cellulaire</span><span class="v">${d.phone_e164?`<a href="tel:${esc(d.phone_e164)}" style="color:var(--acc)">${esc(fmtCell(d.phone_e164))}</a>${d.phone_verified?' ✓ confirmé':' (non confirmé)'}`:'—'}</span>
@@ -2296,11 +2302,11 @@ document.addEventListener('click', async e=>{
   else if(a==='refuse'){ // Refus de l'offre : même parcours que « Je veux plus » (prix souhaité, pourquoi, photos, puis Julia en direct)
       $('#modal').innerHTML=''; const c=S.current; c.initialRefusedAt=Date.now(); c.initialRefusedAmount=c.estimate+(fastBonusLive(c)?BONUS_24H:0); c.wantMore=true; delete c.initialBonus; await Store.save(c); rerender(); deskSync(c);
       setTimeout(()=>{ const w=$('#bestBox'); if(w){ w.scrollIntoView({behavior:'smooth',block:'start'}); $('#wishIn')?.focus({preventScroll:true}); } },50); }
-  else if(a==='est-yes'){ const c=S.current; c.estFb='yes'; c.estAsk=false; await Store.save(c); rerender(); estimateFeedback(c,'yes'); }
+  else if(a==='est-yes'){ const c=S.current; c.estFb='yes'; c.estFbAt=Date.now(); c.estAsk=false; await Store.save(c); rerender(); estimateFeedback(c,'yes'); }
   else if(a==='est-no'){ const c=S.current; c.estFb='no'; c.estAsk=true; await Store.save(c); rerender(); setTimeout(()=>{ const i=$('#estPrice'); if(i) i.focus(); },50); }
   else if(a==='est-send'){ const c=S.current; const v=Number(String(($('#estPrice')||{}).value||'').replace(/[^\d]/g,''));
     if(v && (v<1000 || v>500000)){ toast('Entrez un prix valide.'); return; }
-    c.estBeat=v||null; c.estWho=String(($('#estWho')||{}).value||'').trim().slice(0,80)||null; c.estAsk=false; await Store.save(c); rerender(); estimateFeedback(c,'no'); }
+    c.estBeat=v||null; c.estBeatAt=v?Date.now():null; c.estWho=String(($('#estWho')||{}).value||'').trim().slice(0,80)||null; c.estAsk=false; await Store.save(c); rerender(); estimateFeedback(c,'no'); }
   else if(a==='est-change'){ const c=S.current; c.estFb=null; c.estAsk=false; await Store.save(c); rerender(); }
   else if(a==='refuse-undo'){ const c=S.current; c.refused=false; delete c.refusedAt; c.status='estimation'; await Store.save(c); rerender(); }
   else if(a==='prep-back'){ const c=S.current; if(c.initialAcceptedAt){ go('garage'); return; } c.prep=false; await Store.save(c); go('estimate'); }
@@ -2312,9 +2318,9 @@ document.addEventListener('click', async e=>{
   else if(a==='wish-edit'){ const c=S.current; c.wishDraft=c.wish?String(c.wish):''; c.wish=null; await Store.save(c); rerender(); $('#wishIn')?.focus(); }
   else if(a==='wish-save'){ const c=S.current; const n=Number(String(($('#wishIn')||{}).value||'').replace(/[^\d]/g,''));
       if(!(n>=500)){ toast('Indiquez le montant que vous aimeriez obtenir.'); return; }
-      c.wish=n; c.wishDraft=''; await Store.save(c); rerender(); deskSync(c); setTimeout(()=>$('#photoAsk')?.scrollIntoView({behavior:'smooth',block:'start'}),50); }
+      c.wish=n; c.wishAt=Date.now(); c.wishDraft=''; await Store.save(c); rerender(); deskSync(c); setTimeout(()=>$('#photoAsk')?.scrollIntoView({behavior:'smooth',block:'start'}),50); }
   else if(a==='best-price'){ const c=S.current; const wi=$('#wishIn');
-      if(wi){ const n=Number(String(wi.value).replace(/[^\d]/g,'')); c.wish=n>=500?n:null; if(!c.wish){ toast('Indiquez d\'abord le prix que vous aimeriez obtenir.'); $('#bestBox')?.scrollIntoView({behavior:'smooth',block:'start'}); wi.focus({preventScroll:true}); return; } Store.save(c); deskSync(c); }
+      if(wi){ const n=Number(String(wi.value).replace(/[^\d]/g,'')); c.wish=n>=500?n:null; if(c.wish) c.wishAt=Date.now(); if(!c.wish){ toast('Indiquez d\'abord le prix que vous aimeriez obtenir.'); $('#bestBox')?.scrollIntoView({behavior:'smooth',block:'start'}); wi.focus({preventScroll:true}); return; } Store.save(c); deskSync(c); }
       if(!photosDone(c)){ const card=document.getElementById(slotCount(c)===PHOTO_SLOTS.length?'dmgAsk':'photoAsk'); if(card&&card.id==='dmgAsk'){ card.classList.remove('need'); void card.offsetWidth; card.classList.add('need'); } card?.scrollIntoView({behavior:'smooth',block:'start'});
       document.querySelectorAll('#photoAsk button.slot').forEach(x=>{ x.classList.remove('need'); void x.offsetWidth; x.classList.add('need'); }); return; } startSearch(c); }
   else if(a==='slot-add' && el.dataset.slot!=='dmg' && camOk()){ camOpen(el.dataset.slot); }
