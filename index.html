@@ -2245,11 +2245,11 @@ function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().
       <button class="btn sec" data-act="admin-dropoff">📍 Gérer les points de dépôt</button></div>
     <div class="card"><h3>Offres dynamiques (actualisation hebdomadaire)</h3>
       <p class="muted small" style="margin:0">Chaque véhicule suivi reçoit une offre recalculée chaque semaine (même calcul et même marge Shopicar). Les annonces déjà trouvées sont revérifiées sans AI; une nouvelle recherche AI seulement quand c'est nécessaire.</p>
-      <div class="field"><label for="setWeeklyMode">Mode</label><select id="setWeeklyMode" class="inp">
+      <div class="field"><label for="setWeeklyMode">Mode</label><select id="setWeeklyMode" class="inp" onchange="document.querySelector('[data-act=set-save]').click()">
         <option value="off" ${d.weeklyMode==='off'?'selected':''}>Arrêt (urgence) : aucun calcul</option>
         <option value="shadow" ${d.weeklyMode!=='off'&&d.weeklyMode!=='live'?'selected':''}>Fantôme : calcul gardé, rien de montré ni envoyé au client</option>
-        <option value="live" ${d.weeklyMode==='live'?'selected':''}>En ligne : graphique visible par le client</option></select>
-        <div class="muted small">Les textos hebdomadaires de Julia ne partent pas encore, même en ligne : prochaine étape, après validation.</div></div>
+        <option value="live" ${d.weeklyMode==='live'?'selected':''}>En ligne : graphique visible par le client + textos hebdo de Julia</option></select>
+        <div class="muted small">Enregistré dès que vous changez le mode. En ligne : chaque client reçoit son offre (ou estimation) de la semaine par texto de Julia (desk), jusqu'à STOP, achat ou offre officielle.</div></div>
       <div class="row">${numF('pf_weeklyMaxUp','Hausse maximale par semaine ($)',d.weeklyMaxUp??1000,D.weeklyMaxUp)}${numF('pf_weeklyMaxDown','Baisse au-delà de laquelle un humain révise ($)',d.weeklyMaxDown??1500,D.weeklyMaxDown)}</div>
       <div class="row">${numF('pf_weeklyMinComps','Annonces encore en ligne minimum (sinon recherche AI)',d.weeklyMinComps??4,D.weeklyMinComps)}${numF('pf_weeklyFullSearchDays','Recherche AI complète au plus tard après (jours)',d.weeklyFullSearchDays??28,D.weeklyFullSearchDays)}</div>
       <button class="btn sec" data-act="weekly-run">▶︎ Lancer l'actualisation maintenant (véhicules dus)</button>
@@ -2264,7 +2264,7 @@ function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().
     <button class="btn ghost" data-act="set-reset" ${SET.busy?'disabled':''}>Remettre les valeurs par défaut</button>`:''}
   </div>`; }
 async function saveSettingsUI(settings){ SET.data=settings; SET.busy=true; SET.err=''; SET.msg=''; rerender();
-  try{ const j=await setApi('POST',{settings}); SET.data=j.settings; if(Number.isFinite(+j.settings.pickupFee)) PICKUP_FEE=+j.settings.pickupFee; SET.msg='Réglages enregistrés.'; }catch(e){ SET.err=e.message; }
+  try{ const j=await setApi('POST',{settings}); SET.data=j.settings; if(Number.isFinite(+j.settings.pickupFee)) PICKUP_FEE=+j.settings.pickupFee; SET.msg='Réglages enregistrés.'; if(j.settings.weeklyMode) WEEKLY_MODE=j.settings.weeklyMode; }catch(e){ SET.err=e.message; }
   SET.busy=false; if(S.screen==='settings') rerender(); }
 
 function setTabsH(){ const t=document.querySelector('#tabs .tabs'); if(t) document.documentElement.style.setProperty('--tabs-h', t.offsetHeight+'px'); }
