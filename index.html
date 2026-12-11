@@ -1293,7 +1293,12 @@ async function loadOfferHistory(ids){ ids=ids.filter(id=>id&&!OHload[id]); if(!i
 async function applyWeekly(c, h){ if(!weeklyOk(c)||!h) return;
   const w=(h.offers||[]).filter(o=>o.kind==='hebdo'&&!o.shadow&&!o.review).pop(); if(!w||c.weeklyAt===w.at) return;
   const until=Date.parse(w.valid_until); if(!(until>Date.now())) return;
-  c.weeklyPrev=Number(w.prev)||c.estimate; c.estimate=+w.amount; c.expiresAt=until; c.weeklyAt=w.at; await Store.save(c); }
+  c.weeklyPrev=Number(w.prev)||c.estimate; c.estimate=+w.amount; c.expiresAt=until; c.weeklyAt=w.at;
+  // Offre refusée : la nouvelle offre de la semaine redevient acceptable (le refus reste dans l'historique)
+  if(isFast(c)&&(c.refused||c.wantMore)){ c.refused=false; c.wantMore=false; if(c.status==='refusee') c.status='estimation'; }
+  // Estimation : nouveau montant, on redemande au client s'il veut l'offre ferme
+  if(!isFast(c)){ c.estFb=null; c.estAsk=false; }
+  await Store.save(c); }
 const ohDate = t => new Date(t).toLocaleDateString(LOC(),{day:'numeric',month:'short'});
 function ohChartSVG(pts){ const W=640,H=240,L=64,R=14,T=14,B=30; const xs=pts.map(p=>Date.parse(p.at)), ys=pts.map(p=>p.amount);
   const x0=Math.min(...xs), x1=Math.max(...xs), span=Math.max(1,x1-x0); const yMax=([500,1000,2000,2500,5000,10000,25000].find(k=>k*4>=Math.max(...ys)*1.1)||50000)*4, yMin=0;
@@ -1306,7 +1311,7 @@ function ohChartSVG(pts){ const W=640,H=240,L=64,R=14,T=14,B=30; const xs=pts.ma
     return `<circle cx="${X(Date.parse(p.at))}" cy="${Y(p.amount)}" r="${i===pts.length-1?6:4.5}" fill="${i===pts.length-1?'#0090FF':'#fff'}" stroke="#0090FF" stroke-width="2" ${p.shadow?'stroke-dasharray="2 2"':''} data-act="oh-pt" data-tip="${esc(tip)}" style="cursor:pointer"><title>${esc(tip)}</title></circle>`; }).join('');
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Évolution de l'offre"><defs><linearGradient id="ohg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0090FF" stop-opacity=".18"/><stop offset="1" stop-color="#0090FF" stop-opacity="0"/></linearGradient></defs>
     ${grid}${area?`<path d="${area}" fill="url(#ohg)"/>`:''}<path d="${line}" fill="none" stroke="#0090FF" stroke-width="2.5" stroke-linejoin="round"/>${dots}${labels}</svg>`; }
-const weeklyOk = c => !!c && isFast(c) && !c.wantMore && !c.refused && !c.initialAcceptedAt; // offre hebdomadaire : offre Shopicar du parcours rapide seulement
+const weeklyOk = c => !!c && ['estimation','recherche','refusee'].includes(c.status||'estimation') && !c.initialAcceptedAt && !c.acceptedAt; // offre (ou estimation) hebdomadaire : tant que le client n'a pas accepté ni reçu d'offre officielle
 function offerTrackHTML(c){ if(!c||!c.id||c.demo||DEMO_OFFERS) return ''; const pv=WEEKLY_MODE!=='live'||!weeklyOk(c);
   if(pv&&!IS_ADMIN) return '';
   if(!(c.id in OH)){ loadOfferHistory([c.id]); return ''; }
@@ -1320,7 +1325,7 @@ function offerTrackHTML(c){ if(!c||!c.id||c.demo||DEMO_OFFERS) return ''; const 
   const t=h.tracking, active=t.status==='active', next=t.next_at?new Date(t.next_at).toLocaleDateString(LOC(),{day:'numeric',month:'long'}):'';
   const ST={ opted_out:'Suivi arrêté à votre demande', sold_elsewhere:'Véhicule indiqué comme vendu', pending_purchase:'Suivi en pause : achat en cours', purchased:'Véhicule acheté par Shopicar', paused:'Suivi en pause', archived:'Suivi arrêté' };
   return `<div class="oh">
-    ${pv?`<div class="oh-prev">Aperçu Super Admin · ${WEEKLY_MODE!=='live'?'mode fantôme':'estimation, offre refusée ou acceptée (pas une offre Shopicar active)'} : ces offres hebdomadaires sont calculées mais ni montrées au client ni envoyées.</div>`:''}
+    ${pv?`<div class="oh-prev">Aperçu Super Admin · ${WEEKLY_MODE!=='live'?'mode fantôme':'offre acceptée ou offre officielle reçue'} : ces offres hebdomadaires sont calculées mais ni montrées au client ni envoyées.</div>`:''}
     <h3>Évolution de votre offre Shopicar</h3><p class="sub">Julia surveille le marché automobile pour vous, chaque semaine.</p>
     <div class="oh-per">${[['1m','1 mois'],['3m','3 mois'],['6m','6 mois'],['1a','1 an'],['tout','Tout']].map(([k,l])=>`<button class="${OH_PER===k?'on':''}" data-act="oh-per" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="oh-kpi"><div><div class="k">Offre actuelle</div><div class="v num">${money(cur.amount)}</div>${dW===null?'':`<div class="small ${cls(dW)}">${dW===0?'Maintenue cette semaine':`${dW>0?'↑':'↓'} ${money(Math.abs(dW))} depuis la semaine dernière`}</div>`}</div>
@@ -1366,7 +1371,8 @@ function estimateCardHTML(c){ const fb=c.estFb||null; const ask=c.estAsk;
       </div>
       <p class="small" style="margin:0">Il manque certaines informations pour vous donner une offre ferme. Un conseiller Shopicar est en train de vérifier votre dossier : votre offre ferme apparaîtra ici et nous vous la textons.</p>
     </div>
-    <button class="btn pri big" disabled style="opacity:.45;cursor:not-allowed">Accepter : disponible dès l'offre ferme</button>
+    ${c.weeklyAt&&c.weeklyPrev?(d=>`<div class="small ${d>0?'oh-up':d<0?'oh-down':'oh-flat'}">${d===0?'Maintenue cette semaine':`${d>0?'↑':'↓'} ${money(Math.abs(d))} depuis la semaine dernière`}</div>`)(c.estimate-c.weeklyPrev):''}
+    ${c.weeklyAt&&!fb?`<button class="btn pri big" data-act="est-yes">Obtenir mon offre ferme</button>`:`<button class="btn pri big" disabled style="opacity:.45;cursor:not-allowed">Accepter : disponible dès l'offre ferme</button>`}
     <div class="est-q">
       ${!fb?`<b>Pour nous aider à accélérer le processus : accepteriez-vous de vendre votre auto à ce prix estimé?</b>
         <div class="row"><button class="btn pri" data-act="est-yes">Oui</button><button class="btn sec" data-act="est-no">Non</button></div>`

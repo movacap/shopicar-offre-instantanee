@@ -23,7 +23,7 @@ const INSPEK_KEY = 'sb_publishable_fiZkfGOyJBik7z0s9fIreQ_eA_sbfXx';
 const DESK = process.env.DESK_URL || 'https://desk.shopicar.com';
 
 // Le texto part de desk.shopicar.com (Julia, gabarit mon_garage_weekly_offer), comme tous les textos aux clients.
-async function textWeekly(token, amount, prev, period) {
+async function textWeekly(token, kind, amount, prev, period) {
   const secret = process.env.SHOPICAR_LEAD_SECRET;
   if (!secret || !token) return { sent: false, reason: 'no_token' };
   const r = await fetch(`${INSPEK}/rest/v1/rpc/shopicar_lead_ref`, { method: 'POST', headers: { apikey: INSPEK_KEY, authorization: `Bearer ${INSPEK_KEY}`, 'content-type': 'application/json' },
@@ -31,7 +31,7 @@ async function textWeekly(token, amount, prev, period) {
   const ref = (await r.json().catch(() => []))[0];
   if (!ref || !ref.vehicle_id) return { sent: false, reason: 'no_360' };
   const d = await fetch(`${DESK}/api/webhooks/mon-garage/estimate-feedback`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-lead-secret': secret },
-    body: JSON.stringify({ vehicle_id: ref.vehicle_id, phone: ref.phone, answer: 'weekly', amount, prev: prev || null, period,
+    body: JSON.stringify({ vehicle_id: ref.vehicle_id, phone: ref.phone, answer: 'weekly', kind, amount, prev: prev || null, period,
       valid_until: new Date(Date.now() + 48 * 3600e3).toISOString() }), signal: AbortSignal.timeout(20000) });
   const j = await d.json().catch(() => ({}));
   if (!d.ok && d.status !== 404) reportError('desk-refus', '/api/weekly (desk)', `Desk a refusé le texto d'offre hebdomadaire du véhicule ${ref.vehicle_id} : HTTP ${d.status} ${JSON.stringify(j).slice(0, 160)}`);
@@ -63,11 +63,12 @@ export default async function handler(req, res) {
     const kmEst = kmDecl ? Math.round(kmDecl + days * KM_PER_DAY) : 0;
     if (kmEst) answers.km = String(kmEst);
     const prev = Number(d.last_amount) || 0;
-    // En ligne seulement pour une offre Shopicar du parcours rapide que le client n'a ni refusée ni acceptée; sinon calculée en fantôme (Super Admin)
-    const fastOk = !!((d.fast_track && d.fast_track.ok) || (st.fastTrack && st.fastTrack.ok)) && !st.wantMore && !st.refused && !st.initialAcceptedAt;
+    // Offre Shopicar (parcours rapide, même refusée) → « offre »; sinon → « estimation » (texto : OBTENIR MON OFFRE FERME). Rien si déjà acceptée.
+    const kind = (d.fast_track && d.fast_track.ok) || (st.fastTrack && st.fastTrack.ok) ? 'offre' : 'estimation';
+    const fastOk = !st.initialAcceptedAt && !st.acceptedAt;
     const carShadow = shadow || !fastOk;
     const token = d.inspek_token || st.inspekToken || (st.search && st.search.leadToken) || null;
-    let amount = prev, review = false, reason = null, audit = { km_declare: kmDecl, km_estime: kmEst, jours: Math.round(days), precedente: prev, mode: S.weeklyMode, ...(shadow || fastOk ? {} : { fantome: 'estimation, offre refusée ou acceptée' }) };
+    let amount = prev, review = false, reason = null, audit = { type: kind, km_declare: kmDecl, km_estime: kmEst, jours: Math.round(days), precedente: prev, mode: S.weeklyMode, ...(shadow || fastOk ? {} : { fantome: 'offre déjà acceptée' }) };
     try {
       const v = await valuate({ vin: d.vin, vehicle, answers, weekly: { maxAgeDays: S.weeklyFullSearchDays, minLive: S.weeklyMinComps } });
       const iv = internalView(v);
@@ -86,7 +87,7 @@ export default async function handler(req, res) {
       const fresh = await trackRecord(d.app_car_id, amount || prev, { shadow: carShadow, review, audit, period });
       let sms = null;
       if (fresh && !carShadow && !review) {
-        sms = await textWeekly(token, amount, prev, period).catch((e) => ({ sent: false, reason: String(e?.message || e).slice(0, 80) }));
+        sms = await textWeekly(token, kind, amount, prev, period).catch((e) => ({ sent: false, reason: String(e?.message || e).slice(0, 80) }));
         if (sms.reason === 'opted_out') await trackSet(d.app_car_id, 'opted_out', 'STOP (desk)').catch(() => {});
         else if (sms.reason === 'accepted' || sms.reason === 'desk_offer') await trackSet(d.app_car_id, 'paused', sms.reason === 'accepted' ? 'offre acceptée (desk)' : 'offre officielle de desk').catch(() => {});
       }

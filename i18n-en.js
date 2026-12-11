@@ -2,6 +2,7 @@
    exact : texte français → anglais. rules : gabarits avec parties variables ($1, $2…). Régénérer avec i18n/build.py. */
 window.I18N_EN = {
 "exact": {
+"Obtenir mon offre ferme": "Get my firm offer",
 "En soumettant votre demande, vous acceptez de recevoir par texto votre offre Shopicar et ses mises à jour hebdomadaires. Répondez STOP en tout temps pour arrêter.": "By submitting your request, you agree to receive your Shopicar offer and its weekly updates by text message. Reply STOP at any time to opt out.",
 "Évolution de votre offre Shopicar": "Your Shopicar Offer History",
 "Julia surveille le marché automobile pour vous, chaque semaine.": "Julia monitors the automotive market for you, every week.",
