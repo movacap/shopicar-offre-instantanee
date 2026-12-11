@@ -1315,7 +1315,7 @@ async function deskSync(c){ const tok=c&&(c.inspekToken||(c.search&&c.search.lea
     desired_price:c.wish||null, desired_why:(c.wishWhy||'').trim()||null, bonus:isFast(c)&&fastBonusLive(c)?BONUS_24H:null };
   const sig='v2:'+JSON.stringify({...p, bonus:!!p.bonus}); if(c.deskSig===sig) return; // v2 : renvoi une fois après la correction du rattachement par véhicule
   deskSyncBusy[c.id]=true;
-  try{ await leadApi({action:'estimate-feedback', token:tok, answer:'sync', ...p}); c.deskSig=sig; delete deskSyncFail[c.id]; await Store.save(c); }catch(e){ deskSyncFail[c.id]=Date.now(); console.warn('[desk] sync', e.message); }
+  try{ await leadApi({action:'estimate-feedback', token:tok, answer:'sync', ...p}); c.deskSig=sig; delete deskSyncFail[c.id]; await Store.save(c); }catch(e){ if(e.status===404){ c.deskSig=sig; await Store.save(c); return; } deskSyncFail[c.id]=Date.now(); console.warn('[desk] sync', e.message); } // 404 : desk ne connaît pas ce dossier, inutile de réessayer le même état
   finally{ deskSyncBusy[c.id]=false; } }
 async function estimateFeedback(c, answer){ const tok=c.inspekToken||(c.search&&c.search.leadToken); if(!tok) return;
   try{ await leadApi({action:'estimate-feedback', token:tok, answer, estimate:c.estimate, competitor_price:c.estBeat||null, competitor_name:c.estWho||null}); }catch(e){} }
