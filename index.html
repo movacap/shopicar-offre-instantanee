@@ -1305,7 +1305,7 @@ function estimateCardHTML(c){ const fb=c.estFb||null; const ask=c.estAsk;
    La 1re fois qu'une offre Shopicar est envoyée, Julia la texte au client (desk). */
 const deskSyncBusy={};
 async function deskSync(c){ const tok=c&&(c.inspekToken||(c.search&&c.search.leadToken)); if(!tok||!c.estimate||DEMO_OFFERS||c.archived||deskSyncBusy[c.id]) return;
-  if(c.status!=='estimation'||c.initialAcceptedAt) return; // offre acceptée ou dossier envoyé : desk est déjà à jour par 360Inspek
+  if(!['estimation','recherche'].includes(c.status)||c.initialAcceptedAt||c.acceptedAt) return; // offre acceptée : desk est déjà à jour par 360Inspek
   const p={ kind:isFast(c)?'offre':'estimation', estimate:c.estimate, declined:!!c.initialRefusedAt, declined_amount:c.initialRefusedAmount||null,
     desired_price:c.wish||null, desired_why:(c.wishWhy||'').trim()||null, bonus:isFast(c)&&fastBonusLive(c)?BONUS_24H:null };
   const sig=JSON.stringify({...p, bonus:!!p.bonus}); if(c.deskSig===sig) return;
@@ -1323,7 +1323,7 @@ async function pollEstimate(c){ const tok=c.inspekToken; if(!tok||polling['e'+c.
   catch(e){}
   polling['e'+c.id]=false; }
 // Une offre envoyée de desk (estimation convertie, offre refusée ou modifiée) s'affiche au client, même pour une offre Shopicar du parcours rapide
-setInterval(()=>{ S.cars.forEach(c=>{ if(c.status==='estimation'&&!c.archived&&c.inspekToken&&!c.initialAcceptedAt){ deskSync(c); pollEstimate(c); } }); }, LEAD_POLL_MS);
+setInterval(()=>{ S.cars.forEach(c=>{ if(c.archived) return; if(c.status==='recherche') deskSync(c); if(c.status==='estimation'&&c.inspekToken&&!c.initialAcceptedAt){ deskSync(c); pollEstimate(c); } }); }, LEAD_POLL_MS);
 function vEstimate(){ const c=S.current; if(!c) return vGarage(); if(c.status==='estimation'&&c.initialAcceptedAt&&!c.wantMore){ c.prep=true; S.screen='prep'; return vPrep(); }
   const fast=isFast(c), more=!!c.wantMore, showPhotos=more; // estimation : un conseiller vérifie le dossier, pas de photos ni de « meilleur prix » ici
   return `${topbar(fast&&!more?'Votre offre':'Votre estimation','tab-garage')}
