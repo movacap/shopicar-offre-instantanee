@@ -12,12 +12,31 @@
 import { isAdminReq } from './_lib/admin.js';
 import { loadSettings } from './_lib/settings.js';
 import { valuate, internalView } from './_lib/valuation.js';
-import { trackDue, trackRecord, weekStart } from './_lib/tracking.js';
+import { trackDue, trackRecord, trackSet, weekStart } from './_lib/tracking.js';
 import { reportError } from './_lib/ops.js';
 
 const BUDGET_MS = 240000;     // la fonction a 300 s : on arrête de prendre de nouveaux véhicules après 240 s
 const KM_PER_DAY = 55;        // progression estimée du kilométrage (≈ 20 000 km par an) depuis la dernière déclaration
 const r50 = (n) => Math.round(n / 50) * 50;
+const INSPEK = 'https://mffgahqikvvqdhblfrfn.supabase.co';
+const INSPEK_KEY = 'sb_publishable_fiZkfGOyJBik7z0s9fIreQ_eA_sbfXx';
+const DESK = process.env.DESK_URL || 'https://desk.shopicar.com';
+
+// Le texto part de desk.shopicar.com (Julia, gabarit mon_garage_weekly_offer), comme tous les textos aux clients.
+async function textWeekly(token, amount, prev, period) {
+  const secret = process.env.SHOPICAR_LEAD_SECRET;
+  if (!secret || !token) return { sent: false, reason: 'no_token' };
+  const r = await fetch(`${INSPEK}/rest/v1/rpc/shopicar_lead_ref`, { method: 'POST', headers: { apikey: INSPEK_KEY, authorization: `Bearer ${INSPEK_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ p_secret: secret, p_token: token }), signal: AbortSignal.timeout(10000) });
+  const ref = (await r.json().catch(() => []))[0];
+  if (!ref || !ref.vehicle_id) return { sent: false, reason: 'no_360' };
+  const d = await fetch(`${DESK}/api/webhooks/mon-garage/estimate-feedback`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-lead-secret': secret },
+    body: JSON.stringify({ vehicle_id: ref.vehicle_id, phone: ref.phone, answer: 'weekly', amount, prev: prev || null, period,
+      valid_until: new Date(Date.now() + 48 * 3600e3).toISOString() }), signal: AbortSignal.timeout(20000) });
+  const j = await d.json().catch(() => ({}));
+  if (!d.ok && d.status !== 404) reportError('desk-refus', '/api/weekly (desk)', `Desk a refusé le texto d'offre hebdomadaire du véhicule ${ref.vehicle_id} : HTTP ${d.status} ${JSON.stringify(j).slice(0, 160)}`);
+  return { sent: !!j.sent, reason: j.reason || (d.ok ? null : `http_${d.status}`) };
+}
 
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
@@ -44,7 +63,11 @@ export default async function handler(req, res) {
     const kmEst = kmDecl ? Math.round(kmDecl + days * KM_PER_DAY) : 0;
     if (kmEst) answers.km = String(kmEst);
     const prev = Number(d.last_amount) || 0;
-    let amount = prev, review = false, reason = null, audit = { km_declare: kmDecl, km_estime: kmEst, jours: Math.round(days), precedente: prev, mode: S.weeklyMode };
+    // En ligne seulement pour une offre Shopicar du parcours rapide que le client n'a ni refusée ni acceptée; sinon calculée en fantôme (Super Admin)
+    const fastOk = !!((d.fast_track && d.fast_track.ok) || (st.fastTrack && st.fastTrack.ok)) && !st.wantMore && !st.refused && !st.initialAcceptedAt;
+    const carShadow = shadow || !fastOk;
+    const token = d.inspek_token || st.inspekToken || (st.search && st.search.leadToken) || null;
+    let amount = prev, review = false, reason = null, audit = { km_declare: kmDecl, km_estime: kmEst, jours: Math.round(days), precedente: prev, mode: S.weeklyMode, ...(shadow || fastOk ? {} : { fantome: 'estimation, offre refusée ou acceptée' }) };
     try {
       const v = await valuate({ vin: d.vin, vehicle, answers, weekly: { maxAgeDays: S.weeklyFullSearchDays, minLive: S.weeklyMinComps } });
       const iv = internalView(v);
@@ -60,12 +83,18 @@ export default async function handler(req, res) {
     } catch (e) { review = true; reason = `calcul impossible : ${String(e?.message || e).slice(0, 120)}`; }
     if (review) { audit.revision = reason; amount = review && !(amount > 0) ? prev : amount; }
     try {
-      const fresh = await trackRecord(d.app_car_id, amount || prev, { shadow, review, audit, period });
-      out.push({ car: d.app_car_id, vehicle: [vehicle.make, vehicle.model, vehicle.year].join(' '), prev, amount, review, reason, refresh: audit.actualisation_marche, recorded: fresh });
+      const fresh = await trackRecord(d.app_car_id, amount || prev, { shadow: carShadow, review, audit, period });
+      let sms = null;
+      if (fresh && !carShadow && !review) {
+        sms = await textWeekly(token, amount, prev, period).catch((e) => ({ sent: false, reason: String(e?.message || e).slice(0, 80) }));
+        if (sms.reason === 'opted_out') await trackSet(d.app_car_id, 'opted_out', 'STOP (desk)').catch(() => {});
+        else if (sms.reason === 'accepted' || sms.reason === 'desk_offer') await trackSet(d.app_car_id, 'paused', sms.reason === 'accepted' ? 'offre acceptée (desk)' : 'offre officielle de desk').catch(() => {});
+      }
+      out.push({ car: d.app_car_id, vehicle: [vehicle.make, vehicle.model, vehicle.year].join(' '), prev, amount, review, reason, shadow: carShadow, refresh: audit.actualisation_marche, recorded: fresh, sms });
     } catch (e) { out.push({ car: d.app_car_id, error: e.message }); }
   }
   const sum = { mode: S.weeklyMode, due: (due || []).length, processed: out.length, review: out.filter((x) => x.review).length,
-    ai_searches: out.filter((x) => x.refresh === 'recherche_ai').length, ms: Date.now() - t0 };
+    ai_searches: out.filter((x) => x.refresh === 'recherche_ai').length, sms_sent: out.filter((x) => x.sms && x.sms.sent).length, ms: Date.now() - t0 };
   console.log('[hebdo]', sum);
   return res.status(200).json({ ok: true, ...sum, items: out });
 }
