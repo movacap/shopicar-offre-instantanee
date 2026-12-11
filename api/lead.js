@@ -53,7 +53,7 @@ async function estimateFeedback(b, secret, res) {
     const r = await fetch(`${INSPEK}/rest/v1/rpc/shopicar_lead_ref`, { method: 'POST', headers: { apikey: INSPEK_KEY, authorization: `Bearer ${INSPEK_KEY}`, 'content-type': 'application/json' },
       body: JSON.stringify({ p_secret: secret, p_token: b.token }), signal: AbortSignal.timeout(10000) });
     const ref = (await r.json().catch(() => []))[0];
-    if (!ref || !ref.vehicle_id) return res.status(404).json({ error: 'not_found' });
+    if (!ref || !ref.vehicle_id) { console.warn('[desk] fiche 360 introuvable', b.answer, r.status); return res.status(404).json({ error: 'not_found' }); }
     const num = (v) => { const n = Math.round(Number(String(v ?? '').replace(/[^\d.]/g, ''))); return n > 0 ? n : null; };
     const d = await fetch(`${DESK}/api/webhooks/mon-garage/estimate-feedback`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-lead-secret': secret },
       body: JSON.stringify({ vehicle_id: ref.vehicle_id, phone: ref.phone, answer: b.answer, estimate: num(b.estimate) || num(ref.estimate),
@@ -61,6 +61,7 @@ async function estimateFeedback(b, secret, res) {
         // « sync » : offre ou estimation, refus, prix souhaité (affichés dans la fiche desk sans attendre les photos)
         ...(b.answer === 'sync' ? { kind: b.kind === 'offre' ? 'offre' : 'estimation', declined: b.declined === true, declined_amount: num(b.declined_amount),
           desired_price: num(b.desired_price), desired_why: String(b.desired_why || '').slice(0, 500) || null, bonus: num(b.bonus) } : {}) }), signal: AbortSignal.timeout(15000) });
+    if (!d.ok) console.warn('[desk] réponse', b.answer, d.status, (await d.text().catch(() => '')).slice(0, 200)); else console.log('[desk] ok', b.answer, ref.vehicle_id);
     return res.status(d.ok ? 200 : 502).json({ ok: d.ok });
-  } catch (e) { return res.status(502).json({ error: 'Service indisponible' }); }
+  } catch (e) { console.warn('[desk] exception', e?.message || e); return res.status(502).json({ error: 'Service indisponible' }); }
 }
