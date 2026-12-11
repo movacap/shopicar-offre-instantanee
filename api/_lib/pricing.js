@@ -49,6 +49,9 @@ export const PRICING = {
   COND_EXCELLENT_PCT: 3, COND_TRESBON_PCT: 0, COND_PASSABLE_PCT: 6, COND_PASSABLE_MIN: 750, COND_MAUVAIS_PCT: 15, COND_MAUVAIS_MIN: 2000,
   // Titre reconstruit (VGA) : on enlève VGA_PCT % de la valeur wholesale
   VGA_PCT: 35,
+  // 2e ensemble de pneus (déc. 2026) : montant ajouté selon l'âge des pneus déclaré, réglable dans le Super Admin.
+  // « Plus de 3 ans » garde TIRES2_OLD (et la déduction de pneus usés ci-dessous).
+  TIRES2_LT12: 400, TIRES2_1TO3: 400, TIRES2_OLD: 400,
   // Canadian Black Book (option B, nov. 2026) : options appliquées à CBB_OPT_PCT % du montant CBB; options à confirmer par le client
   // seulement si elles valent CBB_OPT_MIN $ et plus; écart de plus de CBB_GUARD_PCT % avec la valeur CBB → Julia en direct (0 = désactivé)
   CBB_OPT_PCT: 50, CBB_OPT_MIN: 300, CBB_GUARD_PCT: 15,
@@ -230,7 +233,7 @@ export function conditionAdjustments(a, wholesale, P = PRICING) {
   if (has('titre', 'Déjà volé')) add('Déjà volé', pctOf(5, 500));
   if (has('titre', 'Ancien taxi, location ou police')) add('Ancien taxi, location ou police', pctOf(10, 1000));
   if (a.cles === '1') add('Une seule clé', -350);
-  if (a.pneus === '2 ensembles (été + hiver)') add('2e ensemble de pneus', 400);
+  if (a.pneus === '2 ensembles (été + hiver)') add('2e ensemble de pneus', a.pneusAge === 'Moins de 12 mois' ? +P.TIRES2_LT12 : a.pneusAge === '1 à 3 ans' ? +P.TIRES2_1TO3 : +P.TIRES2_OLD);
   if (a.pneusAge === 'Plus de 3 ans') add('Pneus de plus de 3 ans', -600);
   if (a.mags === 'Après-marché') add('Jantes après-marché', -300);
   if (has('modifs', 'Suspension')) add('Suspension modifiée', -800);
