@@ -2,6 +2,8 @@
    exact : texte français → anglais. rules : gabarits avec parties variables ($1, $2…). Régénérer avec i18n/build.py. */
 window.I18N_EN = {
 "exact": {
+"Cueillette à domicile": "Home pickup",
+"Frais de cueillette ($)": "Pickup fee ($)",
 "Votre rendez-vous est choisi. Il ne reste qu'une petite étape : vos documents. Les photos sont facultatives.": "Your appointment is booked. Just one small step left: your documents. Photos are optional.",
 "Vos photos (facultatif)": "Your photos (optional)",
 "Ajoutez des photos de votre auto si vous le souhaitez : elles accélèrent la validation.": "Add photos of your car if you like: they speed up validation.",
@@ -877,6 +879,18 @@ window.I18N_EN = {
 "C'est là que nous vous envoyons votre offre par texto.": "That's where we text you your offer."
 },
 "rules": [
+[
+"Frais\\ de\\ cueillette\\ de\\ ([\\s\\S]*?),\\ déduits\\ de\\ votre\\ paiement\\.",
+"Pickup fee of $1, deducted from your payment."
+],
+[
+"Frais\\ de\\ cueillette\\ de\\ ([\\s\\S]*?),\\ déduits\\ de\\ votre\\ paiement",
+"Pickup fee of $1, deducted from your payment"
+],
+[
+"Offre\\ de\\ ([\\s\\S]*?)\\ moins\\ ([\\s\\S]*?)\\ de\\ frais\\ de\\ cueillette\\ à\\ domicile\\.",
+"$1 offer minus a $2 home pickup fee."
+],
 [
 "Après\\ la\\ vérification\\ de\\ votre\\ dossier,\\ Shopicar\\ ne\\ peut\\ pas\\ confirmer\\ votre\\ offre\\ de\\ ([\\s\\S]*?)\\ :\\ elle\\ est\\ annulée\\ et\\ votre\\ rendez-vous\\ aussi\\.\\ Un\\ conseiller\\ Shopicar\\ peut\\ vous\\ expliquer\\ pourquoi\\.",
 "After reviewing your file, Shopicar can't confirm your $1 offer: it is cancelled, and so is your appointment. A Shopicar advisor can explain why."

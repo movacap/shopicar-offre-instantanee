@@ -1486,6 +1486,7 @@ function pickupFormHTML(c){ const pk=c.pickup||{}; const isDrop=pk.lieu===PK_DRO
   const dayLbl=d=>{ const w=d.toLocaleDateString(LOC(),{weekday:'short'}).replace('.',''); return `<small>${w}</small><b>${d.getDate()}</b><small>${d.toLocaleDateString(LOC(),{month:'short'}).replace('.','')}</small>`; };
   const sec=(t,body)=>`<div class="stp-q"><span class="ql">${t}</span>${body}</div>`;
   return `${sec('Où?',`<div class="chips">${[['À mon adresse','On vient chez moi'],[PK_DROP,'Je dépose mon auto chez un agent']].map(([o,l])=>`<button class="chip ${pk.lieu===o?'on':''}" data-act="pk" data-k="lieu" data-v="${esc(o)}">${l}</button>`).join('')}</div>
+      ${pk.lieu===PK_HOME?`<p class="small muted" style="margin:8px 0 0">${feeTxt(pkFee(c))}.</p>`:''}
       ${pk.lieu==='À mon adresse'?`<div class="adr-wrap"><input id="pkadr" class="inp" style="margin-top:10px" data-pk="adresse" data-places="1" autocomplete="off" value="${esc(pk.adresse||'')}" placeholder="Numéro, rue, ville"><div class="adr-list" id="pkadrList" role="listbox" hidden></div></div>`:''}
       ${isDrop?dropPickerHTML(c,dr):''}`)}
       ${sec('Quel jour?',`<div class="days">${days.map(d=>`<button class="day ${pk.date===iso(d)?'on':''}" data-act="pk" data-k="date" data-v="${iso(d)}">${dayLbl(d)}</button>`).join('')}</div>`)}
@@ -1497,7 +1498,8 @@ function pickupApi(c){ const pk=c.pickup||{};
   return { confirmation: hasConf(c)?confNo(c):undefined, when:`${new Date(pk.date+'T12:00:00').toLocaleDateString('fr-CA',{weekday:'long',day:'numeric',month:'long'})}, ${pk.slot}`,
     where: !drop?pk.adresse:ag?['Dépôt chez '+ag.nom, ag.adresse, [ag.ville, ag.postal].filter(Boolean).join(' ')].filter(Boolean).join(', '):'Dépôt chez un agent Shopicar (à confirmer)',
     // Détail structuré pour la section « Rendez-vous » de la fiche dans desk
-    detail:{ type:drop?'depot':'cueillette', date:pk.date||null, slot:pk.slot||null, adresse:drop?null:(pk.adresse||null),
+    frais_cueillette: drop?0:pkFee(c),
+    detail:{ type:drop?'depot':'cueillette', date:pk.date||null, slot:pk.slot||null, adresse:drop?null:(pk.adresse||null), frais_cueillette: drop?0:pkFee(c),
       agent:ag?{ nom:ag.nom||'', adresse:ag.adresse||'', ville:ag.ville||'', province:ag.province||'', postal:ag.postal||'', tel:ag.tel||'', email:ag.email||'', heures:ag.heures||'' }:null } }; }
 /* Parcours rapide : le rendez-vous choisi avant la validation est encore à venir → l'acceptation le confirme directement. */
 const prepReady = c => (c.search||{}).intent==='initial' && !!c.prepSentAt && pickupOk(c) && (c.pickup||{}).date > todayIso();
@@ -1596,7 +1598,8 @@ function vAccept(){ const c=S.current; const pk=c.pickup||{}; const fin=c.answer
     </div>
     ${photoSlotsHTML(c, head(2,photosDone(c),'Vos photos (facultatif)','Ajoutez des photos de votre auto si vous le souhaitez : elles accélèrent la validation.').replace(/<span class="stp-s[^>]*>[^<]*<\/span>/,photosDone(c)?'<span class="stp-s ok">Complété</span>':'<span class="stp-s">Facultatif</span>'))}
     <div class="card stp">${head(3,c.status==='payee','Votre paiement','Vous êtes payé le jour même.').replace(/<span class="stp-s[^>]*>[^<]*<\/span>/,'')}
-      <div class="pay"><div><b>1</b><span>${isDrop?'Vous déposez votre auto à l\'heure choisie':'On arrive à l\'heure choisie'}</span></div><div><b>2</b><span>Inspection rapide de 15 à 20 minutes</span></div><div><b>3</b><span>Virement de ${money(amt)}${fin?' (moins le solde du prêt)':''} le jour même</span></div></div>
+      <div class="pay"><div><b>1</b><span>${isDrop?'Vous déposez votre auto à l\'heure choisie':'On arrive à l\'heure choisie'}</span></div><div><b>2</b><span>Inspection rapide de 15 à 20 minutes</span></div><div><b>3</b><span>Virement de ${money(amt-pkFee(c))}${fin?' (moins le solde du prêt)':''} le jour même</span></div></div>
+      ${pkFee(c)?`<p class="small muted" style="margin:8px 0 0">Offre de ${money(amt)} moins ${money(pkFee(c))} de frais de cueillette à domicile.</p>`:''}
     </div>
     <button class="btn pri big" data-act="confirm-pickup" ${dOk&&pkOk?'':'disabled'}>${c.status==='planifiee'?'Mettre à jour mon dossier':'Envoyer mon dossier'}</button>
     ${!dOk?`<p class="muted small" style="text-align:center;margin:-4px 0 0">Il ne vous reste que vos documents.</p>`:''}
@@ -1604,6 +1607,14 @@ function vAccept(){ const c=S.current; const pk=c.pickup||{}; const fin=c.answer
   </div>`; }
 
 /* ---- Cueillette / dépôt : agents les plus proches, détails du RDV, ajout à l'agenda ---- */
+/* Frais de cueillette « On vient chez moi » : réglé dans le Super Admin (déduit du paiement). Le montant est figé dans le dossier
+   quand le client choisit la cueillette; les rendez-vous confirmés avant ce frais restent sans frais. */
+let PICKUP_FEE = 150;
+function loadPickupFee(){ return fetch(BASE+'/api/settings?public=1').then(r=>r.json()).then(j=>{ const n=Number(j&&j.pickupFee); if(Number.isFinite(n)&&n>=0&&n!==PICKUP_FEE){ PICKUP_FEE=n; rerender(); } }).catch(()=>{}); }
+const PK_HOME = 'À mon adresse';
+function pkFee(c){ const pk=(c&&c.pickup)||{}; if(pk.lieu!==PK_HOME) return 0; if(typeof pk.fee==='number') return pk.fee;
+  return (c.acceptRdvAt||c.prepSentAt||['planifiee','payee'].includes(c.status)) ? 0 : PICKUP_FEE; }
+const feeTxt = f => f>0 ? `Frais de cueillette de ${money(f)}, déduits de votre paiement` : 'Cueillette sans frais';
 const PK_DROP = 'Garage partenaire près de chez moi'; // valeur enregistrée (anciens dossiers) = dépôt chez un agent Shopicar
 const dropPostal = c => ((c.pickup||{}).postal || c.answers.postal || '').toUpperCase();
 function dropState(c){ const postal=dropPostal(c);
@@ -1662,7 +1673,7 @@ function pickupWhere(c){ const pk=c.pickup||{}; if(pk.lieu==='À mon adresse') r
   return pk.agent ? (pk.agent.demo ? `${pk.agent.nom}, ${pk.agent.ville}` : `${pk.agent.nom}, ${agentAddr(pk.agent)}`) : 'Agent Shopicar (adresse à confirmer)'; }
 function pickupEvent(c){ const w=pickupWhen(c); if(!w) return null; const drop=(c.pickup||{}).lieu===PK_DROP; const a=(c.pickup||{}).agent;
   return {...w, title:`${drop?'Dépôt':'Cueillette'} Shopicar · ${vTitle(c.vehicle)}`, where:pickupWhere(c),
-    details:`${hasConf(c)?'N° de confirmation : '+confNo(c)+'\n':''}${drop?'Dépôt de votre auto chez l\'agent Shopicar':'Cueillette de votre auto par Shopicar'} · ${vTitle(c.vehicle)} (NIV ${c.vin}).\nOffre acceptée : ${money(c.finalOffer||c.offer)}.\nApporte : certificat d'immatriculation, permis de conduire${c.answers.finance!=='Payée au complet'?', état de compte du prêteur':''} et toutes les clés.\nInspection de 15 min à 20 minutes, puis virement le jour même.${drop&&a&&a.tel?`\nAgent : ${a.tel}`:''}\nSuivi : ${location.origin}`}; }
+    details:`${hasConf(c)?'N° de confirmation : '+confNo(c)+'\n':''}${drop?'Dépôt de votre auto chez l\'agent Shopicar':'Cueillette de votre auto par Shopicar'} · ${vTitle(c.vehicle)} (NIV ${c.vin}).\nOffre acceptée : ${money(c.finalOffer||c.offer)}.${pkFee(c)?`\nFrais de cueillette : ${money(pkFee(c))} (déduits du virement).`:''}\nApporte : certificat d'immatriculation, permis de conduire${c.answers.finance!=='Payée au complet'?', état de compte du prêteur':''} et toutes les clés.\nInspection de 15 min à 20 minutes, puis virement le jour même.${drop&&a&&a.tel?`\nAgent : ${a.tel}`:''}\nSuivi : ${location.origin}`}; }
 function gcalUrl(ev){ return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(ev.title)+'&dates='+ev.start+'/'+ev.end+'&ctz=America/Toronto&location='+encodeURIComponent(ev.where)+'&details='+encodeURIComponent(ev.details); }
 function downloadIcs(c){ const ev=pickupEvent(c); if(!ev) return; const x=s=>String(s).replace(/\\/g,'\\\\').replace(/[,;]/g,m=>'\\'+m).replace(/\n/g,'\\n');
   const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Shopicar//Offre//FR','BEGIN:VEVENT',`UID:${c.id||c.vin}-pickup@shopicar.com`,`DTSTAMP:${new Date().toISOString().replace(/[-:]/g,'').slice(0,15)}Z`,
@@ -1678,7 +1689,7 @@ function pickupCardHTML(c, tag){ const pk=c.pickup||{}; const ev=pickupEvent(c);
     ${line('🕒', esc(pk.slot||''), '')}
     ${hasConf(c)?line('🔖', confNo(c), 'N° de confirmation (transaction et rendez-vous)'):''}
     ${drop ? line('📍', a?esc(a.nom):'Agent Shopicar', a ? `${esc(agentAddr(a))}${a.km!=null?` · ${a.km<1?'moins de 1':a.km} km de chez vous`:''}${a.heures?`<br>${esc(a.heures)}`:''}${a.tel?`<br><a href="tel:${esc(a.tel.replace(/[^\d+]/g,''))}">${esc(a.tel)}</a>`:''}` : 'Un conseiller vous confirme l\'adresse')
-      : line('📍', esc(pk.adresse||'À votre adresse'), 'Cueillette sans frais')}
+      : line('📍', esc(pk.adresse||'À votre adresse'), feeTxt(pkFee(c)))}
     ${mapQ?`<a class="small" target="_blank" rel="noopener" href="${mapsUrl(mapQ)}" style="color:var(--acc);font-weight:600;margin-left:34px">Ouvrir dans Google Maps</a>`:''}
     <a class="btn pri" target="_blank" rel="noopener" href="${gcalUrl(ev)}">Ajouter à mon Google Agenda</a>
     <button class="btn ghost" data-act="ics" style="padding:4px">Apple Calendrier / Outlook</button>
@@ -1967,7 +1978,7 @@ function readSettingsForm(){ const v=id=>($('#'+id)||{}).value, c=id=>!!($('#'+i
     comfort:parseComfort(v('setComfort')), soumission:parseComfort(v('setSoumission')), luxury:String(v('setLux')||'').split(/[,\n]+/).map(x=>x.trim()).filter(Boolean), luxMarginMakes:String(v('setLuxMargin')||'').split(/[,\n]+/).map(x=>x.trim()).filter(Boolean),
     dropoff:(SET.data||{}).dropoff||[], // géré dans l'écran « Points de dépôt »
     ...Object.fromEntries(PRICE_FIELDS.map(k=>[k, v('pf_'+k)])) }; }
-const PRICE_FIELDS=['feeMin','feeMax','feeLowAt','feeHighAt','spreadMin','spreadForte','spreadNormale','spreadFaible','spreadRecentForte','spreadRecentNormale','spreadRecentFaible','carfaxPct','carfaxCapPct','vgaPct','fewCompsN','fewCompsPts','spreadModelTxt','spreadPriceTxt','cbbOptPct','cbbOptMin','cbbGuardPct','condExcellentPct','condTresBonPct','condPassablePct','condPassableMin','condMauvaisPct','condMauvaisMin','luxMarginMin'];
+const PRICE_FIELDS=['feeMin','feeMax','feeLowAt','feeHighAt','spreadMin','spreadForte','spreadNormale','spreadFaible','spreadRecentForte','spreadRecentNormale','spreadRecentFaible','carfaxPct','carfaxCapPct','vgaPct','fewCompsN','fewCompsPts','spreadModelTxt','spreadPriceTxt','cbbOptPct','cbbOptMin','cbbGuardPct','condExcellentPct','condTresBonPct','condPassablePct','condPassableMin','condMauvaisPct','condMauvaisMin','luxMarginMin','pickupFee'];
 function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().getFullYear();
   const numF=(id,label,val,def,hint)=>`<div class="field"><label for="${id}">${label}</label><input id="${id}" class="inp num" inputmode="numeric" value="${esc(String(val))}"><div class="muted small">${hint||''}${def!==undefined?` Par défaut : ${esc(Number(def).toLocaleString(LOC()))}.`:''}</div></div>`;
   const tog=(id,label,on,hint)=>`<label class="small" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="${id}" ${on?'checked':''} style="margin-top:3px;width:18px;height:18px"><span><b>${label}</b>${hint?`<br><span class="muted">${hint}</span>`:''}</span></label>`;
@@ -2045,6 +2056,8 @@ function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().
     <div class="card"><h3>Points de dépôt (drop-off)</h3>
       <p class="muted small" style="margin:0">Les agents Shopicar où le client peut aller porter son auto. ${(d.dropoff||[]).filter(a=>a.active).length} point(s) actif(s).</p>
       <button class="btn sec" data-act="admin-dropoff">📍 Gérer les points de dépôt</button></div>
+    <div class="card"><h3>Cueillette à domicile</h3>
+      ${numF('pf_pickupFee','Frais de cueillette ($)',d.pickupFee??150,D.pickupFee,'Quand le client choisit « On vient chez moi ». Déduit de son paiement et affiché avant qu\'il confirme. 0 = sans frais. Les rendez-vous déjà choisis gardent leur montant.')}</div>
     <div class="card"><h3>Marques de luxe (toujours vers Julia)</h3>
       <p class="muted small" style="margin:0">Séparées par des virgules.</p>
       <textarea id="setLux" class="inp" rows="4" style="font-size:14px">${esc((d.luxury||[]).join(', '))}</textarea></div>
@@ -2053,7 +2066,7 @@ function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().
     <button class="btn ghost" data-act="set-reset" ${SET.busy?'disabled':''}>Remettre les valeurs par défaut</button>`:''}
   </div>`; }
 async function saveSettingsUI(settings){ SET.data=settings; SET.busy=true; SET.err=''; SET.msg=''; rerender();
-  try{ const j=await setApi('POST',{settings}); SET.data=j.settings; SET.msg='Réglages enregistrés.'; }catch(e){ SET.err=e.message; }
+  try{ const j=await setApi('POST',{settings}); SET.data=j.settings; if(Number.isFinite(+j.settings.pickupFee)) PICKUP_FEE=+j.settings.pickupFee; SET.msg='Réglages enregistrés.'; }catch(e){ SET.err=e.message; }
   SET.busy=false; if(S.screen==='settings') rerender(); }
 
 function setTabsH(){ const t=document.querySelector('#tabs .tabs'); if(t) document.documentElement.style.setProperty('--tabs-h', t.offsetHeight+'px'); }
@@ -2250,7 +2263,8 @@ document.addEventListener('click', async e=>{
         c.status='planifiee'; await Store.save(c); toast((c.pickup||{}).lieu===PK_DROP?'Offre acceptée et dépôt confirmé. Julia vous texte la veille.':'Offre acceptée et rendez-vous confirmé. Julia vous texte la veille.'); go('offer'); return; }
       c.status='acceptee'; confNo(c); await Store.save(c); go('accept'); }
   else if(a==='open-accept'){ go('accept'); }
-  else if(a==='pk'){ const pk=S.current.pickup=S.current.pickup||{}; pk[el.dataset.k]=el.dataset.v; const pf=PROFILE.get();
+  else if(a==='pk'){ const pk=S.current.pickup=S.current.pickup||{}; const was=pk.lieu; pk[el.dataset.k]=el.dataset.v; const pf=PROFILE.get();
+      if(el.dataset.k==='lieu'&&el.dataset.v!==was) pk.fee = el.dataset.v===PK_HOME ? PICKUP_FEE : 0;
       if(el.dataset.k==='lieu'&&el.dataset.v==='À mon adresse'&&!pk.adresse&&pf&&pf.address) pk.adresse=[pf.address, pf.city, pf.postal].filter(Boolean).join(', ');
       Store.save(S.current); rerender(); }
   else if(a==='profile-edit'){ openProfile(); }
@@ -2479,7 +2493,7 @@ async function ensureLead(c){ if(c.search&&c.search.leadToken) return c.search.l
   const notes=[...(((c.valuation||{}).drapeaux)||[])]; if(hasConf(c)) notes.unshift(`N° de confirmation client : ${confNo(c)}`); if(c.initialRefusedAt) notes.unshift(`Le client a REFUSÉ l'offre de ${money(c.initialRefusedAmount||c.estimate)}${c.wish?` : il souhaite ${money(c.wish)}`:''}.`); if(accidentNote(c.answers)) notes.unshift(accidentNote(c.answers)); if(tradeNote(c.answers)) notes.unshift(tradeNote(c.answers));
   const D=B.docs||{}; const documents=[]; for(const [k,label] of docsNeed(c)){ const d=D[k]; if(d&&d.blob) documents.push({ type:k, label, name:d.name, mime:d.mime, data:await blobToB64(d.blob) }); }
   if(c.intent==='initial'){
-    if(pickupOk(c)) notes.unshift(`Rendez-vous choisi par le client : ${pickupLabel(c)} (confirmé à l'acceptation de l'offre ferme).`);
+    if(pickupOk(c)) notes.unshift(`Rendez-vous choisi par le client : ${pickupLabel(c)} (confirmé à l'acceptation de l'offre ferme).${pkFee(c)?` Frais de cueillette : ${money(pkFee(c))} (déduits du paiement).`:''}`);
     if(Object.keys(c.docs||{}).length) notes.unshift(`Documents fournis dans l'app : ${docsNeed(c).filter(n=>(c.docs||{})[n[0]]).map(n=>n[1]).join(', ')}.`);
     notes.unshift(`Le client accepte son offre initiale de ${money(c.estimate)} : valider que les photos, les dommages et les documents sont conformes, puis confirmer l'offre ferme.`); }
   if(c.wish) notes.unshift(`Le client veut plus que l'offre initiale (${money(c.estimate)}) : prix souhaité ${money(c.wish)}.${(c.wishWhy||'').trim()?` Pourquoi, selon le client : ${c.wishWhy.trim()}`:''}`);
@@ -2844,7 +2858,7 @@ async function openFromLink(){ const tok=new URLSearchParams(location.search).ge
 applyLang(); if(PARTNER){ S.draft=newDraft(); S.wiz=true; S.wi=-1; S.step=0; S.screen='wiz'; loadPartner(); } else { const sec=sectionFromPath();
     // Par défaut : Mon garage (…/mon-garage, …/my-garage). Arrivée par un QR ou une campagne sur …/garage/ : directement l'écran du NIV.
     const fromAd=/[?&](qr|utm_source)=/.test(location.search);
-    if(sec==='vin' || (!sec && fromAd)){ S.draft=newDraft(); S.step=0; S.screen='vin'; } else S.screen='garage'; } render(); loadGarage(); initAdmin(); openFromLink();
+    if(sec==='vin' || (!sec && fromAd)){ S.draft=newDraft(); S.step=0; S.screen='vin'; } else S.screen='garage'; } render(); loadGarage(); initAdmin(); loadPickupFee(); openFromLink();
 </script>
 </body>
 </html>

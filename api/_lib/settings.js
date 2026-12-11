@@ -29,6 +29,7 @@ export const DEFAULTS = {
   pickupsToJulia: true,
   compsModel: 'sonnet', // déc. 2026 : modèle AI de la recherche de comparables (« sonnet » ou « opus »)
   requireKnownTrim: true,
+  pickupFee: 150, // déc. 2026 : frais de cueillette quand on va chercher l'auto à l'adresse du client (déduits du paiement)
   dropoff: [], // déc. 2026 : points de dépôt Shopicar (drop-off) gérés par le Super Admin : { nom, adresse, ville, postal, tel, heures }
   // Marge Shopicar (Super Admin) : frais Shopicar et écart détail → wholesale. Valeurs par défaut = PRICING (api/_lib/pricing.js)
   feeMin: PRICING.FEE_MIN, feeMax: PRICING.FEE_MAX, feeLowAt: PRICING.FEE_LOW_AT, feeHighAt: PRICING.FEE_HIGH_AT,
@@ -42,7 +43,7 @@ export const DEFAULTS = {
   spreadRecentForte: PRICING.SPREAD_PCT_RECENT.forte, spreadRecentNormale: PRICING.SPREAD_PCT_RECENT.normale, spreadRecentFaible: PRICING.SPREAD_PCT_RECENT.faible,
 };
 const PRICE_KEYS = [['feeMin', 0, 20000], ['feeMax', 0, 20000], ['feeLowAt', 0, 500000], ['feeHighAt', 0, 1000000], ['spreadMin', 0, 50000],
-  ['spreadForte', 0, 60], ['spreadNormale', 0, 60], ['spreadFaible', 0, 60], ['spreadRecentForte', 0, 60], ['spreadRecentNormale', 0, 60], ['spreadRecentFaible', 0, 60], ['carfaxPct', 0, 100], ['carfaxCapPct', 0, 100], ['vgaPct', 0, 100], ['fewCompsN', 0, 50], ['fewCompsPts', 0, 50], ['cbbOptPct', 0, 100], ['cbbOptMin', 0, 10000], ['cbbGuardPct', 0, 100], ['condExcellentPct', 0, 30], ['condTresBonPct', 0, 30], ['condPassablePct', 0, 60], ['condPassableMin', 0, 20000], ['condMauvaisPct', 0, 80], ['condMauvaisMin', 0, 50000], ['luxMarginMin', 0, 100000]];
+  ['spreadForte', 0, 60], ['spreadNormale', 0, 60], ['spreadFaible', 0, 60], ['spreadRecentForte', 0, 60], ['spreadRecentNormale', 0, 60], ['spreadRecentFaible', 0, 60], ['carfaxPct', 0, 100], ['carfaxCapPct', 0, 100], ['vgaPct', 0, 100], ['fewCompsN', 0, 50], ['fewCompsPts', 0, 50], ['cbbOptPct', 0, 100], ['cbbOptMin', 0, 10000], ['cbbGuardPct', 0, 100], ['condExcellentPct', 0, 30], ['condTresBonPct', 0, 30], ['condPassablePct', 0, 60], ['condPassableMin', 0, 20000], ['condMauvaisPct', 0, 80], ['condMauvaisMin', 0, 50000], ['luxMarginMin', 0, 100000], ['pickupFee', 0, 5000]];
 
 const num = (v, d, lo, hi) => { if (v === undefined || v === null || String(v).trim() === '') return d; const n = Number(String(v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n) : d; };
 const words = (a) => (Array.isArray(a) ? a : String(a || '').split(',')).map((s) => String(s).trim().toLowerCase()).filter(Boolean).slice(0, 80);

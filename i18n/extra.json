@@ -37,5 +37,10 @@
  "Entrez une adresse courriel valide (ex. vous@exemple.com).": "Enter a valid email address (e.g. you@example.com).",
  "Quel est votre numéro de cellulaire ?": "What is your cell phone number?",
  "C'est là que nous vous envoyons votre offre par texto.": "That's where we text you your offer.",
- "Ce lien n'est plus valide.": "This link is no longer valid."
+ "Ce lien n'est plus valide.": "This link is no longer valid.",
+ "Cueillette à domicile": "Home pickup",
+ "Frais de cueillette ($)": "Pickup fee ($)",
+ "Frais de cueillette de {}, déduits de votre paiement.": "Pickup fee of {}, deducted from your payment.",
+ "Frais de cueillette de {}, déduits de votre paiement": "Pickup fee of {}, deducted from your payment",
+ "Offre de {} moins {} de frais de cueillette à domicile.": "{} offer minus a {} home pickup fee."
 }
