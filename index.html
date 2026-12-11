@@ -2454,6 +2454,8 @@ async function runValuation(){ const d=S.draft, v=d.vehicle, a=d.answers; S.load
   }catch(e){ err=e; }
   clearInterval(loadTimer);
   if(val&&est&&est.estimate&&S.screen==='loading'){ S.loadDone=true; S.loadStage=LOAD_STEPS.length; render(); await new Promise(r=>setTimeout(r,450)); }
+  // Déc. 2026 : calcul réussi mais offre à 0 $ (auto de très faible valeur après ajustements) : message clair au lieu d'une fausse erreur
+  if(!err&&est&&est.ok&&!(est.estimate>0)){ go(S.wiz?'wiz':'quiz', {error: "Nous ne pouvons pas faire d'offre automatique pour ce véhicule : sa valeur est trop faible après les ajustements déclarés. Écrivez à Julia pour qu'un conseiller Shopicar l'évalue."}); return; }
   if(!val||!est||!est.estimate){ go(S.wiz?'wiz':'quiz', {error: err && err.code==='rate_limited' ? "Beaucoup de demandes en ce moment. Réessayez dans une minute." : err && err.code==='no_key' ? "Le serveur n'est pas configuré : la clé ANTHROPIC_API_KEY manque dans Vercel." : "Le calcul n'a pas abouti. Réessayez." + (err&&err.message?" (détail : "+err.message+")":"")}); return; }
   const offer=est.estimate, fee=(est.internal&&est.internal.fee)||null;
   const t=a.titre||[]; const review = !est.enough || a.roulable==='Non' || t.includes('Reconstruit / VGA') || t.includes('Reconstruit / VGR') || t.includes('Inondation ou feu') || (val.drapeaux||[]).length>2 || offer<1000;

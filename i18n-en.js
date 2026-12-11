@@ -727,6 +727,7 @@ window.I18N_EN = {
 "Historique d'accidents à confirmer avec le rapport Carfax.": "Accident history to be confirmed with the Carfax report.",
 "Beaucoup de demandes en ce moment. Réessayez dans une minute.": "Lots of requests right now. Try again in a minute.",
 "Le serveur n'est pas configuré : la clé ANTHROPIC_API_KEY manque dans Vercel.": "The server isn't configured: the ANTHROPIC_API_KEY key is missing in Vercel.",
+"Nous ne pouvons pas faire d'offre automatique pour ce véhicule : sa valeur est trop faible après les ajustements déclarés. Écrivez à Julia pour qu'un conseiller Shopicar l'évalue.": "We can't make an automatic offer for this vehicle: its value is too low after the declared adjustments. Message Julia so a Shopicar advisor can assess it.",
 "Le calcul n'a pas abouti. Réessayez.": "The calculation didn't complete. Try again.",
 "(détail :": "(detail:",
 "Envoi de votre dossier à Shopicar…": "Sending your file to Shopicar…",
