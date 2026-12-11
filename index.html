@@ -1308,7 +1308,7 @@ async function deskSync(c){ const tok=c&&(c.inspekToken||(c.search&&c.search.lea
   if(!['estimation','recherche'].includes(c.status)||c.initialAcceptedAt||c.acceptedAt) return; // offre acceptée : desk est déjà à jour par 360Inspek
   const p={ kind:isFast(c)?'offre':'estimation', estimate:c.estimate, declined:!!c.initialRefusedAt, declined_amount:c.initialRefusedAmount||null,
     desired_price:c.wish||null, desired_why:(c.wishWhy||'').trim()||null, bonus:isFast(c)&&fastBonusLive(c)?BONUS_24H:null };
-  const sig=JSON.stringify({...p, bonus:!!p.bonus}); if(c.deskSig===sig) return;
+  const sig='v2:'+JSON.stringify({...p, bonus:!!p.bonus}); if(c.deskSig===sig) return; // v2 : renvoi une fois après la correction du rattachement par véhicule
   deskSyncBusy[c.id]=true;
   try{ await leadApi({action:'estimate-feedback', token:tok, answer:'sync', ...p}); c.deskSig=sig; await Store.save(c); }catch(e){ console.warn('[desk] sync', e.message); }
   finally{ deskSyncBusy[c.id]=false; } }
