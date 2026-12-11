@@ -1894,8 +1894,36 @@ function ldHistory(o, ft, d){ d=d||{}; const H=[]; const fast=isFt(ft); const ct
   const dated=H.filter(h=>h.at).sort((a,b)=>(typeof a.at==='number'?a.at:Date.parse(a.at))-(typeof b.at==='number'?b.at:Date.parse(b.at)));
   const und=H.filter(h=>!h.at).map(h=>({...h, nodate:true}));
   return dated.length?[dated[0], ...und, ...dated.slice(1)]:und; }
+function ldChartHTML(H){ const T=h=>typeof h.at==='number'?h.at:Date.parse(h.at);
+  const shop=[], net=[], ref=[];
+  for(const h of H){ if(!h.amt) continue; const t=h.t||'';
+    if(/souhaité/.test(t)) ref.push({amt:h.amt, lab:'Prix souhaité', col:'#E8590C'});
+    else if(/prix à battre/.test(t)) ref.push({amt:h.amt, lab:'Prix à battre', col:'#C2255C'});
+    else if(h.nodate||!h.at||isNaN(T(h))) continue;
+    else if(/acheteur du réseau/.test(t)) net.push({at:T(h), amt:h.amt, t, by:h.by});
+    else if(/^(Estimation|Offre initiale|Nouvelle offre|Contre-offre|Offre hebdomadaire)/.test(t)) shop.push({at:T(h), amt:h.amt, t, by:h.by, shadow:/fantôme/.test(t), rev:/RÉVISION/.test(t)}); }
+  const all=[...shop, ...net]; if(!all.length) return '';
+  const W=640,Hh=250,L=70,R=110,Tp=16,B=34; const xs=all.map(p=>p.at), ys=[...all.map(p=>p.amt), ...ref.map(r=>r.amt)];
+  const x0=Math.min(...xs), x1=Math.max(...xs), span=Math.max(1,x1-x0); const yStep=[500,1000,2000,2500,5000,10000,25000].find(k=>k*4>=Math.max(...ys)*1.1)||50000; const yMax=yStep*4;
+  const X=t=>all.length<2||span<=1?L+(W-L-R)/2:L+(t-x0)/span*(W-L-R), Y=v=>Tp+(1-v/(yMax||1))*(Hh-Tp-B);
+  const short=span<2*864e5; const lab=t=>short?new Date(t).toLocaleTimeString(LOC(),{hour:'numeric',minute:'2-digit'}):ohDate(t);
+  const grid=[0,0.25,0.5,0.75,1].map(f=>{ const v=Math.round(f*yMax); return `<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eee" stroke-dasharray="3 4"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="#737373">${esc(money(Math.round(v/100)*100))}</text>`; }).join('');
+  const refs=ref.map(r=>`<line x1="${L}" x2="${W-R}" y1="${Y(r.amt)}" y2="${Y(r.amt)}" stroke="${r.col}" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${W-R+6}" y="${Y(r.amt)-2}" font-size="11" fill="${r.col}">${esc(r.lab)}</text><text x="${W-R+6}" y="${Y(r.amt)+11}" font-size="11" font-weight="600" fill="${r.col}">${esc(money(r.amt))}</text>`).join('');
+  const line=shop.map((p,i)=>`${i?'L':'M'}${X(p.at).toFixed(1)},${Y(p.amt).toFixed(1)}`).join(' ');
+  const tipOf=p=>`${ldDate(p.at)} · ${p.t.split(' — ')[0].split(' · ')[0]} · ${money(p.amt)} · par ${p.by}`;
+  const dots=shop.map((p,i)=>`<circle cx="${X(p.at)}" cy="${Y(p.amt)}" r="${i===shop.length-1?6:4.5}" fill="${i===shop.length-1?'#0090FF':'#fff'}" stroke="${p.rev?'#E03131':'#0090FF'}" stroke-width="2" ${p.shadow?'stroke-dasharray="2 2"':''} data-act="oh-pt" data-tip="${esc(tipOf(p))}" style="cursor:pointer"><title>${esc(tipOf(p))}</title></circle>${shop.length<=8?`<text x="${X(p.at)}" y="${Y(p.amt)-11}" text-anchor="middle" font-size="12" font-weight="600" fill="#1c1c1c">${esc(money(p.amt))}</text>`:''}`).join('')
+    + net.map(p=>`<rect x="${X(p.at)-5}" y="${Y(p.amt)-5}" width="10" height="10" transform="rotate(45 ${X(p.at)} ${Y(p.amt)})" fill="#2F9E44" data-act="oh-pt" data-tip="${esc(tipOf(p))}" style="cursor:pointer"><title>${esc(tipOf(p))}</title></rect>`).join('');
+  const lx=[...new Set(all.map(p=>p.at))].sort((a,b)=>a-b); const step=Math.max(1,Math.ceil(lx.length/5)); let last=-1e9;
+  const labels=lx.map((t,i)=>{ if(!(i%step===0||i===lx.length-1)||X(t)-last<56) return ''; last=X(t); return `<text x="${X(t)}" y="${Hh-12}" text-anchor="middle" font-size="12" fill="#737373">${esc(lab(t))}</text>`; }).join('');
+  const leg=[['#0090FF','●','Offres Shopicar (estimation, desk, hebdo)'], net.length&&['#2F9E44','◆','Offres du réseau'], ...ref.map(r=>[r.col,'- -',r.lab])].filter(Boolean)
+    .map(([c,m,t])=>`<span style="display:inline-flex;gap:5px;align-items:center"><b style="color:${c}">${m}</b>${esc(t)}</span>`).join('');
+  return `<div class="ohc"><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Graphique des offres" style="width:100%;height:auto">
+    <defs><linearGradient id="ldg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0090FF" stop-opacity=".16"/><stop offset="1" stop-color="#0090FF" stop-opacity="0"/></linearGradient></defs>
+    ${grid}${shop.length>1?`<path d="${line} L${X(shop[shop.length-1].at)},${Hh-B} L${X(shop[0].at)},${Hh-B} Z" fill="url(#ldg)"/>`:''}${refs}${shop.length>1?`<path d="${line}" fill="none" stroke="#0090FF" stroke-width="2.5" stroke-linejoin="round"/>`:''}${dots}${labels}</svg>
+    <div class="small muted" style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center">${leg}</div>
+    <div class="small oh-tip" style="text-align:center;min-height:1.3em">${esc(OH_TIP)}</div></div>`; }
 function ldHistoryHTML(o, ft, d){ const H=ldHistory(o, ft, d); if(!H.length) return '<p class="muted small" style="margin:0">Aucun historique.</p>';
-  return `<ul class="hist">${H.map(h=>`<li><span class="t">${h.nodate?'heure non enregistrée':esc(ldDate(h.at))}</span><span><b>${esc(h.t)}</b>${h.amt?` · <b class="num">${money(h.amt)}</b>`:''}<br><span class="by">par ${esc(h.by)}</span></span></li>`).join('')}</ul>`; }
+  return `${ldChartHTML(H)}<ul class="hist">${H.map(h=>`<li><span class="t">${h.nodate?'heure non enregistrée':esc(ldDate(h.at))}</span><span><b>${esc(h.t)}</b>${h.amt?` · <b class="num">${money(h.amt)}</b>`:''}<br><span class="by">par ${esc(h.by)}</span></span></li>`).join('')}</ul>`; }
 function vAdminLeads(){ const L=LD.items;
   return `${topbar('Leads entrants','tab-garage')}
   <div class="wrap"><span class="stat info">Super Admin seulement</span>
