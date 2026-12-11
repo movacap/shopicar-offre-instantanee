@@ -2494,7 +2494,7 @@ const inspekBusy={};
 async function inspekDraft(c){ if(!c||!c.estimate||c.archived||c.inspekToken||(c.search&&c.search.leadToken)||inspekBusy[c.id]) return; if(!phoneE164((c.answers||{}).cell)) return;
   inspekBusy[c.id]=true;
   try{ const answers=Object.assign({}, c.answers, c.answers.nom?{prenom:c.answers.nom}:{});
-    const j=await leadApi({action:'create', lead:{ app_car_id:c.id, vin:c.vin, vehicle:c.vehicle, answers, estimate:c.estimate, photos:[], stage:'offre_initiale', kind:isFast(c)?'offre':'estimation', demo:!!DEMO_OFFERS, valuation:{ drapeaux:[...(tradeNote(c.answers)?[tradeNote(c.answers)]:[]), ...(accidentNote(c.answers)?[accidentNote(c.answers)]:[]), ...(((c.valuation||{}).drapeaux)||[])] } }});
+    const j=await leadApi({action:'create', lead:{ app_car_id:c.id, vin:c.vin, vehicle:c.vehicle, answers, estimate:c.estimate, photos:[], stage:'offre_initiale', demo:!!DEMO_OFFERS, valuation:{ drapeaux:[...(tradeNote(c.answers)?[tradeNote(c.answers)]:[]), ...(accidentNote(c.answers)?[accidentNote(c.answers)]:[]), ...(((c.valuation||{}).drapeaux)||[])] } }});
     if(j&&j.token){ c.inspekToken=j.token; await Store.save(c); deskSync(c); } }
   catch(e){ console.warn('[360inspek] brouillon', e.message); }
   finally{ inspekBusy[c.id]=false; } }

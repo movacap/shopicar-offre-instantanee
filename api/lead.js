@@ -3,8 +3,6 @@
 // Les offres sont envoyées par l'équipe Shopicar depuis la fiche du véhicule dans 360inspek (agent.shopicar.com).
 import { valuate, internalView } from './_lib/valuation.js';
 import { reportError } from './_lib/ops.js';
-import { fastTrack } from './_lib/eligibility.js';
-import { loadSettings } from './_lib/settings.js';
 
 const FN = 'https://mffgahqikvvqdhblfrfn.supabase.co/functions/v1/shopicar-lead';
 const ACTIONS = new Set(['create', 'status', 'accept', 'initial-accept', 'callback', 'pickup', 'rdv']);
@@ -23,12 +21,9 @@ export default async function handler(req, res) {
     try {
       const v = await valuate({ vin: b.lead.vin, vehicle: b.lead.vehicle || {}, answers: b.lead.answers || {} });
       const iv = internalView(v);
-      // Déc. 2026 : estimation (pas d'offre directe) ou offre, décidé ici (jamais par le navigateur) → texto de Julia pour les estimations
-      let kind = null;
-      if (b.lead.stage === 'offre_initiale') { try { kind = fastTrack({ vehicle: b.lead.vehicle || {}, answers: b.lead.answers || {}, calc: v.calc, market: v.market, settings: await loadSettings() }).ok ? 'offre' : 'estimation'; } catch (e) { kind = null; } }
-      b.lead = { ...b.lead, kind, estimate: v.calc.offer, fee: v.calc.fee,
+      b.lead = { ...b.lead, estimate: v.calc.offer, fee: v.calc.fee,
         valuation: { detail_comparable: iv.detail_comparable, wholesale_final: iv.wholesale_final, comparables: iv.comparables, drapeaux: (b.lead.valuation || {}).drapeaux || [] } };
-    } catch (e) { console.warn('[lead] évaluation serveur impossible', e?.message || e); b.lead = { ...b.lead, kind: null, valuation: { drapeaux: (b.lead.valuation || {}).drapeaux || [] } }; }
+    } catch (e) { console.warn('[lead] évaluation serveur impossible', e?.message || e); b.lead = { ...b.lead, valuation: { drapeaux: (b.lead.valuation || {}).drapeaux || [] } }; }
   }
   try {
     const r = await fetch(FN, {
