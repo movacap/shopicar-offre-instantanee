@@ -1866,8 +1866,11 @@ const ldDate = t => t?new Date(t).toLocaleString(LOC(),{dateStyle:'medium',timeS
 const LD_STATUS={estimation:'Estimation affichée', dossier_a_completer:'Dossier à compléter', recherche:'Julia en direct (soumissions)', offre:'Offre ferme', a_valider:'Offre préliminaire', acceptee:'Acceptée · documents', planifiee:'Cueillette planifiée', inspectee:'Inspectée', payee:'Payée', refusee:'Refusée', annulee:'Annulée'};
 /* Super Admin (déc. 2026) : état de l'offre et historique (offres officielles et contre-offres de desk, acceptations, validations), lus dans 360inspek. */
 const isFt = ft => !!(ft&&ft.ok);
+const deskStage = s => String(s||'').replace(/_/g,' ').replace(/\b\w/g, c=>c.toUpperCase());
+const deskLost = x => !!(x&&x.desk&&x.desk.pipeline==='lost');
 function ldDeal(o, ft, x){ x=x||{}; const now=Date.now(); const offers=(o&&o.offers)||[];
   if(x.status==='annulee') return {cls:'bad', t:'ANNULÉE'};
+  if(deskLost(x)) return {cls:'bad', t:`PERDU (LOST)${x.desk.stage?` · ${deskStage(x.desk.stage)}`:''}`}; // desk : lead mis dans Lost par un conseiller
   if(o&&o.closed) return {cls:'bad', t:'FERMÉ / PERDU'};
   const accOffer=offers.filter(f=>f.response==='accepted').pop();
   if(accOffer) return {cls:'acc', t:`OFFRE FERME ACCEPTÉE · ${money(+accOffer.amount)}`};
@@ -1953,7 +1956,7 @@ function vAdminLeads(){ const L=LD.items;
         <div class="small">${esc(x.nom||x.prenom||'Sans nom')}${x.phone?` · ${esc(fmtCell(x.phone))}${x.phone_verified?' ✓':''}`:''}${x.postal?` · ${esc(x.postal)}`:''}${x.km?` · ${Number(x.km).toLocaleString(LOC())} km`:''}</div>
         <div>${ldDealHTML(x.offers360, ft, x)}</div>
         ${(()=>{ const H=ldHistory(x.offers360, ft, {created_at:x.created_at, estimate:x.estimate, wantMore:x.wantMore}); const l=H[H.length-1]; return H.length>1?`<div class="small">Dernier : ${esc(l.t)}${l.amt?` · ${money(l.amt)}`:''} · par ${esc(l.by)} · ${esc(ldDate(l.at))}</div>`:''; })()}
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${ldPath(ft)}<span class="stat info">${esc(LD_STATUS[x.status]||x.status||'—')}</span>${x.best_offer?`<span class="stat ok">${x.offers_n} offre${x.offers_n>1?'s':''} réseau</span>`:''}${x.demo?'<span class="stat warn">Démo</span>':''}${x.cancel==='pending'?'<span class="stat bad">Annulation demandée</span>':''}${x.files?`<span class="small muted">📷 ${x.files}</span>`:''}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${ldPath(ft)}<span class="stat ${deskLost(x)?'bad':'info'}">${esc(deskLost(x)?'Perdu (Lost)':LD_STATUS[x.status]||x.status||'—')}</span>${x.best_offer?`<span class="stat ok">${x.offers_n} offre${x.offers_n>1?'s':''} réseau</span>`:''}${x.demo?'<span class="stat warn">Démo</span>':''}${x.cancel==='pending'?'<span class="stat bad">Annulation demandée</span>':''}${x.files?`<span class="small muted">📷 ${x.files}</span>`:''}</div>
         ${ft&&!ft.ok?`<div class="small muted">Pourquoi : ${esc((LD_RAISON[ft.raison]||ft.raison||'')+(ft.detail?' · '+ft.detail:''))}</div>`:''}
         <div class="small muted">${ldDate(x.created_at)}${ldSource(x.source)?` · ${esc(ldSource(x.source))}`:''}${x.snapshot?'':' · calcul d\'origine non gardé'}</div></button>`; }).join('')}
     ${LD.busy?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement…</span></div></div>`:''}
@@ -1975,8 +1978,8 @@ function vAdminLead(){ const C=LD.cur;
   return `${topbar('Lead','ld-back')}
   <div class="wrap"><span class="stat info">Super Admin seulement</span>
     <div class="card"><h2 style="margin:0">${esc(veh||'Véhicule')} <span class="muted" style="font-weight:500">${esc(d.trim||'')}</span></h2>
-      <div>${ldDealHTML(C.offers360, ftS||ftF, {status:d.status, wantMore:!!st.wantMore})}</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">${ldPath(ftF)}<span class="stat info">${esc(LD_STATUS[d.status]||d.status||'—')}</span>${d.demo?'<span class="stat warn">Démo</span>':''}${d.archived?'<span class="stat warn">Archivé</span>':''}${d.inspek_token?'<span class="stat ok">Envoyé à 360inspek</span>':''}</div>
+      <div>${ldDealHTML(C.offers360, ftS||ftF, {status:d.status, wantMore:!!st.wantMore, desk:C.desk})}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${ldPath(ftF)}<span class="stat ${deskLost(C)?'bad':'info'}">${esc(deskLost(C)?'Perdu (Lost)':LD_STATUS[d.status]||d.status||'—')}</span>${d.demo?'<span class="stat warn">Démo</span>':''}${d.archived?'<span class="stat warn">Archivé</span>':''}${d.inspek_token?'<span class="stat ok">Envoyé à 360inspek</span>':''}</div>
       <div class="kv"><span class="k">NIV</span><span class="v num">${esc(d.vin||'—')}</span><span class="k">Kilométrage</span><span class="v num">${d.km?Number(d.km).toLocaleString(LOC())+' km':'—'}</span>
         <span class="k">Reçu le</span><span class="v">${ldDate(d.created_at)}</span><span class="k">Dernière activité</span><span class="v">${ldDate(d.updated_at)}</span>
         <span class="k">Provenance</span><span class="v">${esc(ldSource(src)||'Directe / inconnue')}</span>${src&&src.landing?`<span class="k">Page d'arrivée</span><span class="v small">${esc(src.landing)}</span>`:''}

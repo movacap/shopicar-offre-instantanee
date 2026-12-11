@@ -4,7 +4,7 @@ const FN = 'https://djvaddbeeascwteetdeq.supabase.co/functions/v1/offer-dossier'
 import { isAdminReq } from './_lib/admin.js';
 import { queueAdmin } from './_lib/admin-hook.js';
 import { reportError } from './_lib/ops.js';
-import { offersFor } from './_lib/offers360.js';
+import { offersFor, deskStatusFor } from './_lib/offers360.js';
 import { trackHistory } from './_lib/tracking.js';
 import { whoami, adminRpc } from './_lib/admin.js';
 import { readCookie, cookie, addCookie, VT_COOKIE } from './_lib/cookies.js';
@@ -59,8 +59,8 @@ export default async function handler(req, res) {
       });
     }
     // Super Admin : état des offres (desk / 360inspek) ajouté à chaque lead, jamais bloquant
-    if (r.ok && j && b.action === 'admin-leads' && Array.isArray(j.items)) { const m = await offersFor(j.items.map((x) => x.id)); for (const x of j.items) x.offers360 = m[x.id] || null; }
-    if (r.ok && j && b.action === 'admin-lead' && j.dossier) { const [m, h] = await Promise.all([offersFor([j.dossier.app_car_id]), trackHistory([j.dossier.app_car_id], true).catch(() => ({}))]); j.offers360 = m[j.dossier.app_car_id] || null; j.tracking = h[j.dossier.app_car_id] || null; }
+    if (r.ok && j && b.action === 'admin-leads' && Array.isArray(j.items)) { const ids = j.items.map((x) => x.id); const [m, ds] = await Promise.all([offersFor(ids), deskStatusFor(ids)]); for (const x of j.items) { x.offers360 = m[x.id] || null; x.desk = ds[x.id] || null; } }
+    if (r.ok && j && b.action === 'admin-lead' && j.dossier) { const [m, h, ds] = await Promise.all([offersFor([j.dossier.app_car_id]), trackHistory([j.dossier.app_car_id], true).catch(() => ({})), deskStatusFor([j.dossier.app_car_id])]); j.offers360 = m[j.dossier.app_car_id] || null; j.desk = ds[j.dossier.app_car_id] || null; j.tracking = h[j.dossier.app_car_id] || null; }
     if (r.status >= 500) reportError('sauvegarde-dossier', `/api/dossier (${b.action})`, `HTTP ${r.status} : ${(j && j.error) || ''}`);
     res.setHeader('cache-control', 'private, no-store');
     return res.status(r.status).json(j);

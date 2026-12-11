@@ -15,3 +15,17 @@ export async function offersFor(carIds) {
     const j = await r.json(); return j && typeof j === 'object' ? j : {};
   } catch (e) { console.warn('[offres 360]', e?.message || e); return {}; }
 }
+
+// Déc. 2026 : pipeline / étape desk de chaque dossier (ex. lost / offer_too_low) → statut « Perdu (Lost) » dans le Super Admin
+const DESK = process.env.DESK_URL || 'https://desk.shopicar.com';
+export async function deskStatusFor(carIds) {
+  const secret = process.env.SHOPICAR_LEAD_SECRET;
+  const cars = [...new Set((carIds || []).filter((x) => typeof x === 'string' && /^[a-z0-9]{6,24}$/.test(x)))].slice(0, 200);
+  if (!secret || !cars.length) return {};
+  try {
+    const r = await fetch(`${DESK}/api/webhooks/mon-garage/status`, { method: 'POST', signal: AbortSignal.timeout(8000),
+      headers: { 'content-type': 'application/json', 'x-lead-secret': secret }, body: JSON.stringify({ cars }) });
+    if (!r.ok) return {};
+    const j = await r.json().catch(() => ({})); return (j && j.items) || {};
+  } catch (e) { console.warn('[statut desk]', e?.message || e); return {}; }
+}
