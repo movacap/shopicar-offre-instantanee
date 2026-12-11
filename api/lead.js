@@ -2,6 +2,7 @@
 // Le secret partagé (SHOPICAR_LEAD_SECRET) reste côté serveur; la fonction 360inspek « shopicar-lead » le vérifie.
 // Les offres sont envoyées par l'équipe Shopicar depuis la fiche du véhicule dans 360inspek (agent.shopicar.com).
 import { valuate, internalView } from './_lib/valuation.js';
+import { reportError } from './_lib/ops.js';
 
 const FN = 'https://mffgahqikvvqdhblfrfn.supabase.co/functions/v1/shopicar-lead';
 const ACTIONS = new Set(['create', 'status', 'accept', 'initial-accept', 'callback', 'pickup', 'rdv']);
@@ -33,9 +34,11 @@ export default async function handler(req, res) {
     });
     const j = await r.json().catch(() => ({ error: 'Réponse invalide' }));
     if (j && j.payload) delete j.payload.fee; // donnée interne : jamais renvoyée au téléphone du client
+    if (r.status >= 500) reportError('360inspek-desk', `/api/lead (${b.action})`, `HTTP ${r.status} : ${(j && j.error) || ''}`);
     res.setHeader('cache-control', 'no-store');
     return res.status(r.status).json(j);
   } catch (e) {
+    reportError('360inspek-desk', `/api/lead (${b.action})`, e);
     return res.status(502).json({ error: 'Service indisponible' });
   }
 }

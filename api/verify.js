@@ -8,6 +8,7 @@ const LEAD = 'https://mffgahqikvvqdhblfrfn.supabase.co/functions/v1/shopicar-lea
 import { cookie, addCookie, readCookie, VT_COOKIE, AK_COOKIE } from './_lib/cookies.js';
 const readAk = (req) => readCookie(req, AK_COOKIE);
 import { whoami, clearWhoami, adminRpc } from './_lib/admin.js';
+import { limitIp, reportError } from './_lib/ops.js';
 const VT_MAX_AGE = 180 * 86400;
 
 const post = async (url, headers, body) => {
@@ -45,16 +46,18 @@ export default async function handler(req, res) {
   if (b.action === 'logout') { clearWhoami(req); addCookie(res, cookie(VT_COOKIE, '', 0)); return res.status(200).json({ ok: true }); }
   if (b.action === 'admin-off') { addCookie(res, cookie(AK_COOKIE, '', 0)); return res.status(200).json({ ok: true }); }
   if (b.action === 'admin') return res.status(410).json({ error: 'Le Super Admin est maintenant lié au compte (cellulaire confirmé)' });
-  if (!dbSecret || !leadSecret) return res.status(503).json({ error: 'config' });
+  if (!dbSecret || !leadSecret) { reportError('config', '/api/verify', 'OFFER_DB_SECRET ou SHOPICAR_LEAD_SECRET manquant'); return res.status(503).json({ error: 'config' }); }
   try {
     if (b.action === 'send') {
+      if (!(await limitIp(req, res, 'sms', 600, 8))) return; // 8 codes texto / 10 min par IP (en plus de 3 / 15 min par numéro)
       const c = await post(DB, { 'x-db-secret': dbSecret }, { action: 'otp-create', phone: b.phone });
       if (c.status !== 200) return res.status(c.status).json({ error: c.j.error || 'erreur' });
       const s = await post(LEAD, { 'x-lead-secret': leadSecret }, { action: 'sms-code', phone: c.j.phone, code: c.j.code, lang: b.lang === 'en' ? 'en' : 'fr' });
-      if (s.status !== 200) { console.warn('[verify] texto', s.status, s.j.error); return res.status(502).json({ error: 'sms' }); }
+      if (s.status !== 200) { console.warn('[verify] texto', s.status, s.j.error); reportError('code-sms', '/api/verify', `Texto du code impossible (${s.status}) : ${s.j.error || ''}`); return res.status(502).json({ error: 'sms' }); }
       return res.status(200).json({ ok: true });
     }
     if (b.action === 'check') {
+      if (!(await limitIp(req, res, 'sms-check', 600, 30))) return;
       const c = await post(DB, { 'x-db-secret': dbSecret }, { action: 'otp-check', phone: b.phone, code: b.code });
       if (c.status === 200 && c.j.ok && c.j.token) {
         addCookie(res, cookie(VT_COOKIE, c.j.token, VT_MAX_AGE));
@@ -65,6 +68,7 @@ export default async function handler(req, res) {
     }
     return res.status(400).json({ error: 'Action inconnue' });
   } catch (e) {
+    reportError('code-sms', '/api/verify', e);
     return res.status(502).json({ error: 'Service indisponible' });
   }
 }

@@ -82,3 +82,8 @@ Vérification à l'activation : `GET /api/cbb?vin=…&km=…` avec l'en-tête `x
 - Prix : l'AI ne fait que trouver les annonces (rapportées telles quelles, mises en cache 7 jours). Le prix est calculé sur le serveur par `api/_lib/pricing.js` : la même auto avec les mêmes réponses obtient toujours la même offre. Les photos ne changent jamais le prix, elles signalent seulement un écart à l'acheteur. Pour une offre réellement ferme, activer Canadian Black Book (voir plus haut), ajouter Manheim MMR et l'historique des transactions Shopicar pour calibrer `SPREAD_PCT`.
 - Carfax : appel API à l'acceptation pour valider les déclarations.
 - Protection de `/api/ai` : limite de débit (ex. Vercel Firewall) avant le lancement public.
+
+## Exploitation (déc. 2026)
+- **Limites par IP** (dans le code, `api/_lib/ops.js`, compteurs `ops_rate` de la base Shopicar) : estimation 20/h (recherche d'avance 40/h), Julia/AI 60/10 min, codes texto 8/10 min (+ 3/15 min par numéro dans offer-dossier), vérification de code 30/10 min. Les Super Admins ne sont pas limités sur l'estimation. Si la base ne répond pas, rien n'est bloqué.
+- **Alertes texto** à Marc (514 518-0879) : chaque erreur serveur (estimation, Julia, code SMS, 360Inspek/desk, sauvegarde) est gardée dans `ops_errors` et textée, au plus 1 texto par type par heure. Envoi par la fonction 360inspek `shopicar-ops-alert` (numéro fixé dans la fonction).
+- **QA quotidienne** : cron Vercel `/api/qa` à 7 h (12 h UTC) : pages FR/EN, réglages, clé Anthropic (1 jeton), calcul d'une Civic 2020 de test (cache des comparables), 360Inspek, erreurs des dernières 24 h. Résultat texté chaque matin. Un Super Admin peut l'ouvrir : `/fr-ca/garage/api/qa?sms=0`.

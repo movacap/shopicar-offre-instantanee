@@ -26,6 +26,9 @@
     },
     "api/cbb.js": {
       "maxDuration": 30
+    },
+    "api/qa.js": {
+      "maxDuration": 300
     }
   },
   "headers": [
@@ -92,6 +95,12 @@
     {
       "source": "/:lang(en-ca|fr-ca)/garage/:path*",
       "destination": "/:path*"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/qa",
+      "schedule": "0 12 * * *"
     }
   ]
 }

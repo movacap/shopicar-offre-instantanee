@@ -1,3 +1,4 @@
+import { limitIp, reportError } from './_lib/ops.js';
 // Fonction serverless Vercel : relaie les demandes AI de l'app vers l'API Anthropic.
 // Variable d'environnement requise : ANTHROPIC_API_KEY
 const MODELS = {
@@ -10,8 +11,9 @@ const MAX_CHARS = 20000;
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST seulement' });
+  if (!(await limitIp(req, res, 'ai', 600, 60))) return;
   const key = (process.env.ANTHROPIC_API_KEY || '').trim();
-  if (!key) return res.status(500).json({ error: 'ANTHROPIC_API_KEY manquante ou vide sur le serveur' });
+  if (!key) { reportError('config', '/api/ai', 'ANTHROPIC_API_KEY manquante ou vide sur le serveur'); return res.status(500).json({ error: 'ANTHROPIC_API_KEY manquante ou vide sur le serveur' }); }
   if (!key.startsWith('sk-ant-')) return res.status(500).json({ error: `ANTHROPIC_API_KEY mal formée (${key.length} caractères, doit commencer par sk-ant-)` });
 
   const { input, images = [], modelTier = 'default', web = false } = req.body || {};
@@ -50,7 +52,7 @@ export default async function handler(req, res) {
         body: JSON.stringify({ model, max_tokens: tools ? 6000 : 2000, messages: convo, ...(tools ? { tools } : {}) }),
       });
       j = await r.json();
-      if (!r.ok) { console.error('[ai] erreur Anthropic', r.status, JSON.stringify(j?.error || j).slice(0, 500)); return res.status(r.status === 429 ? 429 : 502).json({ error: `Anthropic ${r.status} : ${j?.error?.message || 'erreur'}` }); }
+      if (!r.ok) { console.error('[ai] erreur Anthropic', r.status, JSON.stringify(j?.error || j).slice(0, 500)); reportError('julia-ai', '/api/ai', `Anthropic ${r.status} : ${j?.error?.message || 'erreur'}`); return res.status(r.status === 429 ? 429 : 502).json({ error: `Anthropic ${r.status} : ${j?.error?.message || 'erreur'}` }); }
       console.log('[ai] réponse', { turn, stop: j.stop_reason, ms: Date.now() - t0 });
       if (j.stop_reason !== 'pause_turn') break;
       convo = [...convo, { role: 'assistant', content: j.content }];
@@ -64,7 +66,7 @@ export default async function handler(req, res) {
     console.log('[ai] ok', { ms: Date.now() - t0, chars: text.length, debut: text.slice(-300) });
     return res.status(200).json({ text });
   } catch (e) {
-    console.error('[ai] exception', e?.message || e);
+    console.error('[ai] exception', e?.message || e); reportError('julia-ai', '/api/ai', e);
     return res.status(502).json({ error: 'Appel AI impossible : ' + (e?.message || e) });
   }
 }
