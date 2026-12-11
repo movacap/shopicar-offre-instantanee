@@ -61,8 +61,11 @@ async function estimateFeedback(b, secret, res) {
         // « sync » : offre ou estimation, refus, prix souhaité (affichés dans la fiche desk sans attendre les photos)
         ...(b.answer === 'sync' ? { kind: b.kind === 'offre' ? 'offre' : 'estimation', declined: b.declined === true, declined_amount: num(b.declined_amount),
           desired_price: num(b.desired_price), desired_why: String(b.desired_why || '').slice(0, 500) || null, bonus: num(b.bonus) } : {}) }), signal: AbortSignal.timeout(15000) });
-    if (!d.ok) console.warn('[desk] réponse', b.answer, d.status, (await d.text().catch(() => '')).slice(0, 200)); else console.log('[desk] ok', b.answer, ref.vehicle_id);
+    if (!d.ok) { const t = (await d.text().catch(() => '')).slice(0, 200); console.warn('[desk] réponse', b.answer, d.status, t);
+      // Déc. 2026 : desk refuse une mise à jour d'offre / d'estimation (sauf 404 : lead absent, déjà signalé à sa création) → texto à Marc (1 par heure au plus)
+      if (d.status !== 404) reportError('desk-refus', '/api/lead (desk)', `Desk a refusé la mise à jour (${b.answer}${b.kind ? ', ' + b.kind : ''}) du véhicule ${ref.vehicle_id} : HTTP ${d.status} ${t}`); }
+    else console.log('[desk] ok', b.answer, ref.vehicle_id);
     // Déc. 2026 : desk ne connaît pas ce lead (404) → on le dit à l'app, qui arrête de renvoyer cet état
     return res.status(d.ok ? 200 : d.status === 404 ? 404 : 502).json({ ok: d.ok, ...(d.status === 404 ? { error: 'desk_not_found' } : {}) });
-  } catch (e) { console.warn('[desk] exception', e?.message || e); return res.status(502).json({ error: 'Service indisponible' }); }
+  } catch (e) { console.warn('[desk] exception', e?.message || e); reportError('desk-refus', '/api/lead (desk)', `Desk injoignable pour une mise à jour (${b.answer}) : ${e?.message || e}`); return res.status(502).json({ error: 'Service indisponible' }); }
 }
