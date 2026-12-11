@@ -217,6 +217,14 @@ a.btn,a.btn:visited{text-decoration:none}
 .stat.warn{background:var(--soft);color:#404040;border:1px solid #e5e5e5}
 .stat.bad{background:var(--bad-soft);color:var(--bad)}
 .stat.info{background:var(--acc-soft);color:var(--acc)}
+/* Super Admin : état de l'offre d'un lead (déc. 2026) */
+.deal{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:5px 11px;border-radius:8px;width:max-content;letter-spacing:.01em}
+.deal.acc{background:#dcfce7;color:#166534;border:1px solid #86efac}.deal.val{background:#fef3c7;color:#92400e;border:1px solid #fcd34d}
+.deal.firm{background:#dbeafe;color:#1e3a8a;border:1px solid #93c5fd}.deal.ctr{background:#ede9fe;color:#5b21b6;border:1px solid #c4b5fd}
+.deal.est{background:#ffedd5;color:#9a3412;border:1px solid #fdba74}.deal.ini{background:#f1f5f9;color:#334155;border:1px solid #cbd5e1}
+.deal.bad{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
+.hist{display:grid;gap:0;margin:0;padding:0;list-style:none}.hist li{display:grid;grid-template-columns:132px 1fr;gap:10px;padding:9px 0;border-top:1px solid #f0f0f0;font-size:14px}
+.hist li:first-child{border-top:0}.hist .t{color:#737373;font-size:12.5px}.hist .by{color:#737373;font-size:12.5px}
 .offer{background:#000;color:#fff;border-radius:20px;padding:24px 22px;display:flex;flex-direction:column;gap:10px;position:relative;overflow:hidden}
 .offer .lbl{color:#a3a3a3;font-size:12px;font-weight:500;text-transform:uppercase;letter-spacing:.1em}
 .offer .amt{font-family:var(--f-display);font-weight:700;font-size:52px;line-height:1;letter-spacing:-.045em}
@@ -1781,6 +1789,45 @@ function ldSource(s){ if(!s) return ''; const p=[]; if(s.qr) p.push('QR code '+s
   if(!p.length&&s.referrer) p.push('venu de '+s.referrer.replace(/^https?:\/\//,'').slice(0,60)); return p.join(' · '); }
 const ldDate = t => t?new Date(t).toLocaleString(LOC(),{dateStyle:'medium',timeStyle:'short'}):'—';
 const LD_STATUS={estimation:'Estimation affichée', dossier_a_completer:'Dossier à compléter', recherche:'Julia en direct (soumissions)', offre:'Offre ferme', a_valider:'Offre préliminaire', acceptee:'Acceptée · documents', planifiee:'Cueillette planifiée', inspectee:'Inspectée', payee:'Payée', refusee:'Refusée', annulee:'Annulée'};
+/* Super Admin (déc. 2026) : état de l'offre et historique (offres officielles et contre-offres de desk, acceptations, validations), lus dans 360inspek. */
+const isFt = ft => !!(ft&&ft.ok);
+function ldDeal(o, ft, x){ x=x||{}; const now=Date.now(); const offers=(o&&o.offers)||[];
+  if(x.status==='annulee') return {cls:'bad', t:'ANNULÉE'};
+  if(o&&o.closed) return {cls:'bad', t:'FERMÉ / PERDU'};
+  const accOffer=offers.filter(f=>f.response==='accepted').pop();
+  if(accOffer) return {cls:'acc', t:`OFFRE FERME ACCEPTÉE · ${money(+accOffer.amount)}`};
+  if(o&&o.accepted){ const v=(o.validation||{}).status; const amt=+o.accepted_amount||+o.estimate||0;
+    return v==='approved'?{cls:'acc', t:`OFFRE ACCEPTÉE · VALIDÉE · ${money(amt)}`}:v==='rejected'?{cls:'bad', t:`ACCEPTATION REFUSÉE · ${money(amt)}`}:{cls:'val', t:`OFFRE ACCEPTÉE · À VALIDER · ${money(amt)}`}; }
+  const live=offers.filter(f=>f.final&&!f.withdrawn_at&&f.response==='pending'&&(!f.expires_at||Date.parse(f.expires_at)>now)).pop();
+  if(live) return isFt(ft)&&x.wantMore?{cls:'ctr', t:`CONTRE-OFFRE ENVOYÉE · ${money(+live.amount)}`}:{cls:'firm', t:`OFFRE FERME ENVOYÉE · ${money(+live.amount)}`};
+  const exp=offers.filter(f=>f.final&&!f.withdrawn_at&&f.response==='pending').pop();
+  if(exp) return {cls:'bad', t:`OFFRE FERME EXPIRÉE · ${money(+exp.amount)}`};
+  if(x.status==='refusee') return {cls:'bad', t:'REFUSÉE PAR LE CLIENT'};
+  if(isFt(ft)) return x.wantMore?{cls:'bad', t:'OFFRE INITIALE REFUSÉE · EN ATTENTE D\'UNE CONTRE-OFFRE'}:{cls:'ini', t:'OFFRE INITIALE (acceptable par le client)'};
+  return {cls:'est', t:'ESTIMATION · EN ATTENTE D\'UNE OFFRE OFFICIELLE'}; }
+const ldDealHTML = (o, ft, x) => { const d=ldDeal(o, ft, x); return `<span class="deal ${d.cls}">${esc(d.t)}</span>`; };
+function ldHistory(o, ft, d){ d=d||{}; const H=[]; const fast=isFt(ft); const ctr=fast&&!!(d.wantMore||d.initialRefusedAt); // contre-offre : le client avait refusé l'offre initiale
+  if(d.created_at) H.push({at:d.created_at, t:fast?'Offre initiale montrée au client (parcours rapide)':'Estimation montrée au client', amt:+d.estimate||0, by:'App (calcul automatique)'});
+  if(d.initialRefusedAt) H.push({at:d.initialRefusedAt, t:'Client refuse l\'offre initiale (veut plus)', amt:+d.initialRefusedAmount||0, by:'Client'});
+  if(d.wish) H.push({at:d.wishAt||null, t:'Prix souhaité par le client', amt:+d.wish, by:'Client'});
+  let nDesk=0;
+  for(const e of ((o&&o.events)||[])){
+    if(e.type==='desk-offer'){ nDesk++; H.push({at:e.at, amt:+e.amount||0, by:e.by||'desk', t: nDesk>1?'Nouvelle offre officielle (remplace la précédente)':ctr?'Contre-offre envoyée (desk)':'Estimation convertie en offre officielle (desk)'}); }
+    else if(e.type==='initial-accept') H.push({at:e.at, amt:+e.amount||0, by:'Client', t:`Client accepte l'offre initiale${e.conf?` (n° ${e.conf})`:''}`});
+    else if(e.type==='desk-approved') H.push({at:e.at, by:e.by||'desk', t:'Acceptation validée'});
+    else if(e.type==='desk-rejected') H.push({at:e.at, by:e.by||'desk', t:'Acceptation refusée'});
+    else if(e.type==='desk-cancelled') H.push({at:e.at, by:e.by||'desk', t:'Décision de validation retirée'});
+    else if(e.type==='callback') H.push({at:e.at, by:'Client', t:`Rappel demandé${e.when?` : ${e.when}`:''}`});
+    else if(e.type==='pickup'||e.type==='rdv') H.push({at:e.at, by:'Client', t:`Rendez-vous choisi${e.when?` : ${e.when}`:''}${e.where?` · ${e.where}`:''}`});
+  }
+  for(const f of ((o&&o.offers)||[])){
+    if(f.response==='accepted') H.push({at:f.responded_at, amt:+f.amount, by:'Client', t:'Client accepte l\'offre ferme'});
+    if(f.withdrawn_at) H.push({at:f.withdrawn_at, amt:+f.amount, by:'desk', t:'Offre retirée (remplacée ou annulée)'});
+    else if(f.final&&f.response==='pending'&&f.expires_at&&Date.parse(f.expires_at)<=Date.now()) H.push({at:f.expires_at, amt:+f.amount, by:'—', t:'Offre ferme expirée sans réponse'});
+  }
+  return H.filter(h=>h.at).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)); }
+function ldHistoryHTML(o, ft, d){ const H=ldHistory(o, ft, d); if(!H.length) return '<p class="muted small" style="margin:0">Aucun historique.</p>';
+  return `<ul class="hist">${H.map(h=>`<li><span class="t">${esc(ldDate(h.at))}</span><span><b>${esc(h.t)}</b>${h.amt?` · <b class="num">${money(h.amt)}</b>`:''}<br><span class="by">par ${esc(h.by)}</span></span></li>`).join('')}</ul>`; }
 function vAdminLeads(){ const L=LD.items;
   return `${topbar('Leads entrants','tab-garage')}
   <div class="wrap"><span class="stat info">Super Admin seulement</span>
@@ -1793,6 +1840,8 @@ function vAdminLeads(){ const L=LD.items;
       return `<button class="ca-row" data-act="ld-open" data-id="${esc(x.id)}" style="text-align:left;background:#fff;cursor:pointer">
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><b>${esc(x.vehicle||'Véhicule inconnu')} ${esc(x.trim||'')}</b><b class="num" style="white-space:nowrap">${amt?money(amt):'—'}</b></div>
         <div class="small">${esc(x.nom||x.prenom||'Sans nom')}${x.phone?` · ${esc(fmtCell(x.phone))}${x.phone_verified?' ✓':''}`:''}${x.postal?` · ${esc(x.postal)}`:''}${x.km?` · ${Number(x.km).toLocaleString(LOC())} km`:''}</div>
+        <div>${ldDealHTML(x.offers360, ft, x)}</div>
+        ${(()=>{ const H=ldHistory(x.offers360, ft, {created_at:x.created_at, estimate:x.estimate, wantMore:x.wantMore}); const l=H[H.length-1]; return H.length>1?`<div class="small">Dernier : ${esc(l.t)}${l.amt?` · ${money(l.amt)}`:''} · par ${esc(l.by)} · ${esc(ldDate(l.at))}</div>`:''; })()}
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${ldPath(ft)}<span class="stat info">${esc(LD_STATUS[x.status]||x.status||'—')}</span>${x.best_offer?`<span class="stat ok">${x.offers_n} offre${x.offers_n>1?'s':''} réseau</span>`:''}${x.demo?'<span class="stat warn">Démo</span>':''}${x.cancel==='pending'?'<span class="stat bad">Annulation demandée</span>':''}${x.files?`<span class="small muted">📷 ${x.files}</span>`:''}</div>
         ${ft&&!ft.ok?`<div class="small muted">Pourquoi : ${esc((LD_RAISON[ft.raison]||ft.raison||'')+(ft.detail?' · '+ft.detail:''))}</div>`:''}
         <div class="small muted">${ldDate(x.created_at)}${ldSource(x.source)?` · ${esc(ldSource(x.source))}`:''}${x.snapshot?'':' · calcul d\'origine non gardé'}</div></button>`; }).join('')}
@@ -1815,11 +1864,15 @@ function vAdminLead(){ const C=LD.cur;
   return `${topbar('Lead','ld-back')}
   <div class="wrap"><span class="stat info">Super Admin seulement</span>
     <div class="card"><h2 style="margin:0">${esc(veh||'Véhicule')} <span class="muted" style="font-weight:500">${esc(d.trim||'')}</span></h2>
+      <div>${ldDealHTML(C.offers360, ftS||ftF, {status:d.status, wantMore:!!st.wantMore})}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">${ldPath(ftF)}<span class="stat info">${esc(LD_STATUS[d.status]||d.status||'—')}</span>${d.demo?'<span class="stat warn">Démo</span>':''}${d.archived?'<span class="stat warn">Archivé</span>':''}${d.inspek_token?'<span class="stat ok">Envoyé à 360inspek</span>':''}</div>
       <div class="kv"><span class="k">NIV</span><span class="v num">${esc(d.vin||'—')}</span><span class="k">Kilométrage</span><span class="v num">${d.km?Number(d.km).toLocaleString(LOC())+' km':'—'}</span>
         <span class="k">Reçu le</span><span class="v">${ldDate(d.created_at)}</span><span class="k">Dernière activité</span><span class="v">${ldDate(d.updated_at)}</span>
         <span class="k">Provenance</span><span class="v">${esc(ldSource(src)||'Directe / inconnue')}</span>${src&&src.landing?`<span class="k">Page d'arrivée</span><span class="v small">${esc(src.landing)}</span>`:''}
         <span class="k">Dossier</span><span class="v small num">${esc(d.app_car_id)}</span></div></div>
+    <div class="card"><h3 style="margin:0">Historique des offres</h3>
+      <p class="muted small" style="margin:0">Estimation ou offre initiale, offres officielles et contre-offres envoyées de desk, acceptations et validations, avec qui et quand.</p>
+      ${ldHistoryHTML(C.offers360, ftS||ftF, {created_at:d.created_at, estimate:d.estimate, wantMore:!!st.wantMore, initialRefusedAt:st.initialRefusedAt, initialRefusedAmount:st.initialRefusedAmount, wish:st.wish||d.wish})}</div>
     <div class="card"><h3>Client</h3><div class="kv">
       <span class="k">Nom</span><span class="v">${esc(p.full_name||a.nom||d.prenom||'—')}</span>
       <span class="k">Cellulaire</span><span class="v">${d.phone_e164?`<a href="tel:${esc(d.phone_e164)}" style="color:var(--acc)">${esc(fmtCell(d.phone_e164))}</a>${d.phone_verified?' ✓ confirmé':' (non confirmé)'}`:'—'}</span>
