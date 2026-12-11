@@ -1301,6 +1301,17 @@ function estimateCardHTML(c){ const fb=c.estFb||null; const ask=c.estAsk;
     </div>
     <div class="small muted">*Estimation basée sur les données du marché et les caractéristiques de votre véhicule. Aucun engagement.</div>
   </div>`; }
+/* desk.shopicar.com : état du dossier (offre Shopicar ou estimation, refus, prix souhaité), envoyé dès qu'il change, sans attendre les photos.
+   La 1re fois qu'une offre Shopicar est envoyée, Julia la texte au client (desk). */
+const deskSyncBusy={};
+async function deskSync(c){ const tok=c&&(c.inspekToken||(c.search&&c.search.leadToken)); if(!tok||!c.estimate||DEMO_OFFERS||c.archived||deskSyncBusy[c.id]) return;
+  if(c.status!=='estimation'||c.initialAcceptedAt) return; // offre acceptée ou dossier envoyé : desk est déjà à jour par 360Inspek
+  const p={ kind:isFast(c)?'offre':'estimation', estimate:c.estimate, declined:!!c.initialRefusedAt, declined_amount:c.initialRefusedAmount||null,
+    desired_price:c.wish||null, desired_why:(c.wishWhy||'').trim()||null, bonus:isFast(c)&&fastBonusLive(c)?BONUS_24H:null };
+  const sig=JSON.stringify({...p, bonus:!!p.bonus}); if(c.deskSig===sig) return;
+  deskSyncBusy[c.id]=true;
+  try{ await leadApi({action:'estimate-feedback', token:tok, answer:'sync', ...p}); c.deskSig=sig; await Store.save(c); }catch(e){ console.warn('[desk] sync', e.message); }
+  finally{ deskSyncBusy[c.id]=false; } }
 async function estimateFeedback(c, answer){ const tok=c.inspekToken||(c.search&&c.search.leadToken); if(!tok) return;
   try{ await leadApi({action:'estimate-feedback', token:tok, answer, estimate:c.estimate, competitor_price:c.estBeat||null, competitor_name:c.estWho||null}); }catch(e){} }
 /* Estimation en attente : on vérifie si un conseiller a envoyé l'offre officielle (360inspek) */
@@ -1311,7 +1322,8 @@ async function pollEstimate(c){ const tok=c.inspekToken; if(!tok||polling['e'+c.
       polling['e'+c.id]=false; await pollLead(c); if(S.current&&S.current.id===c.id&&['estimate','offer','search'].includes(S.screen)) go(screenFor(c)); else if(['garage','home'].includes(S.screen)) rerender(); return; } }
   catch(e){}
   polling['e'+c.id]=false; }
-setInterval(()=>{ S.cars.forEach(c=>{ if(c.status==='estimation'&&!c.archived&&c.inspekToken&&!isFast(c)&&!c.wantMore&&!c.initialAcceptedAt) pollEstimate(c); }); }, LEAD_POLL_MS);
+// Une offre envoyée de desk (estimation convertie, offre refusée ou modifiée) s'affiche au client, même pour une offre Shopicar du parcours rapide
+setInterval(()=>{ S.cars.forEach(c=>{ if(c.status==='estimation'&&!c.archived&&c.inspekToken&&!c.initialAcceptedAt){ deskSync(c); pollEstimate(c); } }); }, LEAD_POLL_MS);
 function vEstimate(){ const c=S.current; if(!c) return vGarage(); if(c.status==='estimation'&&c.initialAcceptedAt&&!c.wantMore){ c.prep=true; S.screen='prep'; return vPrep(); }
   const fast=isFast(c), more=!!c.wantMore, showPhotos=more; // estimation : un conseiller vérifie le dossier, pas de photos ni de « meilleur prix » ici
   return `${topbar(fast&&!more?'Votre offre':'Votre estimation','tab-garage')}
@@ -2218,7 +2230,7 @@ document.addEventListener('click', async e=>{
       <p class="muted small" style="margin:0">Vous pouvez parler à un conseiller ou discuter avec Julia, notre conseillère IA.</p>
       <button class="btn pri" data-act="close">Non, je garde mon offre</button><button class="btn sec" data-act="refuse">Oui, je refuse cette offre</button></div></div></div>`; }
   else if(a==='refuse'){ // Refus de l'offre : même parcours que « Je veux plus » (prix souhaité, pourquoi, photos, puis Julia en direct)
-      $('#modal').innerHTML=''; const c=S.current; c.initialRefusedAt=Date.now(); c.initialRefusedAmount=c.estimate+(fastBonusLive(c)?BONUS_24H:0); c.wantMore=true; delete c.initialBonus; await Store.save(c); rerender();
+      $('#modal').innerHTML=''; const c=S.current; c.initialRefusedAt=Date.now(); c.initialRefusedAmount=c.estimate+(fastBonusLive(c)?BONUS_24H:0); c.wantMore=true; delete c.initialBonus; await Store.save(c); rerender(); deskSync(c);
       setTimeout(()=>{ const w=$('#bestBox'); if(w){ w.scrollIntoView({behavior:'smooth',block:'start'}); $('#wishIn')?.focus({preventScroll:true}); } },50); }
   else if(a==='est-yes'){ const c=S.current; c.estFb='yes'; c.estAsk=false; await Store.save(c); rerender(); estimateFeedback(c,'yes'); }
   else if(a==='est-no'){ const c=S.current; c.estFb='no'; c.estAsk=true; await Store.save(c); rerender(); setTimeout(()=>{ const i=$('#estPrice'); if(i) i.focus(); },50); }
@@ -2236,9 +2248,9 @@ document.addEventListener('click', async e=>{
   else if(a==='wish-edit'){ const c=S.current; c.wishDraft=c.wish?String(c.wish):''; c.wish=null; await Store.save(c); rerender(); $('#wishIn')?.focus(); }
   else if(a==='wish-save'){ const c=S.current; const n=Number(String(($('#wishIn')||{}).value||'').replace(/[^\d]/g,''));
       if(!(n>=500)){ toast('Indiquez le montant que vous aimeriez obtenir.'); return; }
-      c.wish=n; c.wishDraft=''; await Store.save(c); rerender(); setTimeout(()=>$('#photoAsk')?.scrollIntoView({behavior:'smooth',block:'start'}),50); }
+      c.wish=n; c.wishDraft=''; await Store.save(c); rerender(); deskSync(c); setTimeout(()=>$('#photoAsk')?.scrollIntoView({behavior:'smooth',block:'start'}),50); }
   else if(a==='best-price'){ const c=S.current; const wi=$('#wishIn');
-      if(wi){ const n=Number(String(wi.value).replace(/[^\d]/g,'')); c.wish=n>=500?n:null; if(!c.wish){ toast('Indiquez d\'abord le prix que vous aimeriez obtenir.'); $('#bestBox')?.scrollIntoView({behavior:'smooth',block:'start'}); wi.focus({preventScroll:true}); return; } Store.save(c); }
+      if(wi){ const n=Number(String(wi.value).replace(/[^\d]/g,'')); c.wish=n>=500?n:null; if(!c.wish){ toast('Indiquez d\'abord le prix que vous aimeriez obtenir.'); $('#bestBox')?.scrollIntoView({behavior:'smooth',block:'start'}); wi.focus({preventScroll:true}); return; } Store.save(c); deskSync(c); }
       if(!photosDone(c)){ const card=document.getElementById(slotCount(c)===PHOTO_SLOTS.length?'dmgAsk':'photoAsk'); if(card&&card.id==='dmgAsk'){ card.classList.remove('need'); void card.offsetWidth; card.classList.add('need'); } card?.scrollIntoView({behavior:'smooth',block:'start'});
       document.querySelectorAll('#photoAsk button.slot').forEach(x=>{ x.classList.remove('need'); void x.offsetWidth; x.classList.add('need'); }); return; } startSearch(c); }
   else if(a==='slot-add' && el.dataset.slot!=='dmg' && camOk()){ camOpen(el.dataset.slot); }
@@ -2470,7 +2482,7 @@ async function inspekDraft(c){ if(!c||!c.estimate||c.archived||c.inspekToken||(c
   inspekBusy[c.id]=true;
   try{ const answers=Object.assign({}, c.answers, c.answers.nom?{prenom:c.answers.nom}:{});
     const j=await leadApi({action:'create', lead:{ app_car_id:c.id, vin:c.vin, vehicle:c.vehicle, answers, estimate:c.estimate, photos:[], stage:'offre_initiale', demo:!!DEMO_OFFERS, valuation:{ drapeaux:[...(tradeNote(c.answers)?[tradeNote(c.answers)]:[]), ...(accidentNote(c.answers)?[accidentNote(c.answers)]:[]), ...(((c.valuation||{}).drapeaux)||[])] } }});
-    if(j&&j.token){ c.inspekToken=j.token; await Store.save(c); } }
+    if(j&&j.token){ c.inspekToken=j.token; await Store.save(c); deskSync(c); } }
   catch(e){ console.warn('[360inspek] brouillon', e.message); }
   finally{ inspekBusy[c.id]=false; } }
 /* Dossiers de cet appareil sans fiche 360inspek (ex. créés pendant la démo, avant ce branchement) : un à la fois, 7 derniers jours. */

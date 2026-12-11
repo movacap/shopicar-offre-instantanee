@@ -48,7 +48,7 @@ const INSPEK = 'https://mffgahqikvvqdhblfrfn.supabase.co';
 const INSPEK_KEY = 'sb_publishable_fiZkfGOyJBik7z0s9fIreQ_eA_sbfXx';
 const DESK = process.env.DESK_URL || 'https://desk.shopicar.com';
 async function estimateFeedback(b, secret, res) {
-  if (!/^[0-9a-f]{36}$/.test(String(b.token || '')) || !['yes', 'no'].includes(b.answer)) return res.status(400).json({ error: 'Paramètres invalides' });
+  if (!/^[0-9a-f]{36}$/.test(String(b.token || '')) || !['yes', 'no', 'sync'].includes(b.answer)) return res.status(400).json({ error: 'Paramètres invalides' });
   try {
     const r = await fetch(`${INSPEK}/rest/v1/rpc/shopicar_lead_ref`, { method: 'POST', headers: { apikey: INSPEK_KEY, authorization: `Bearer ${INSPEK_KEY}`, 'content-type': 'application/json' },
       body: JSON.stringify({ p_secret: secret, p_token: b.token }), signal: AbortSignal.timeout(10000) });
@@ -57,7 +57,10 @@ async function estimateFeedback(b, secret, res) {
     const num = (v) => { const n = Math.round(Number(String(v ?? '').replace(/[^\d.]/g, ''))); return n > 0 ? n : null; };
     const d = await fetch(`${DESK}/api/webhooks/mon-garage/estimate-feedback`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-lead-secret': secret },
       body: JSON.stringify({ vehicle_id: ref.vehicle_id, phone: ref.phone, answer: b.answer, estimate: num(b.estimate) || num(ref.estimate),
-        competitor_price: num(b.competitor_price), competitor_name: String(b.competitor_name || '').slice(0, 80) || null }), signal: AbortSignal.timeout(15000) });
+        competitor_price: num(b.competitor_price), competitor_name: String(b.competitor_name || '').slice(0, 80) || null,
+        // « sync » : offre ou estimation, refus, prix souhaité (affichés dans la fiche desk sans attendre les photos)
+        ...(b.answer === 'sync' ? { kind: b.kind === 'offre' ? 'offre' : 'estimation', declined: b.declined === true, declined_amount: num(b.declined_amount),
+          desired_price: num(b.desired_price), desired_why: String(b.desired_why || '').slice(0, 500) || null, bonus: num(b.bonus) } : {}) }), signal: AbortSignal.timeout(15000) });
     return res.status(d.ok ? 200 : 502).json({ ok: d.ok });
   } catch (e) { return res.status(502).json({ error: 'Service indisponible' }); }
 }
