@@ -108,7 +108,7 @@ a.btn,a.btn:visited{text-decoration:none}
 .doc b{font-size:14.5px;display:block}
 .doc-b.blk{background:#000;color:#fff;border:1px solid #000}
 .doc-b{flex:0 0 auto;width:auto!important;padding:10px 14px!important;font-size:14px!important}
-.days{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.days{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .day{display:flex;flex-direction:column;align-items:center;gap:1px;border:1px solid #e5e5e5;background:#fff;border-radius:12px;padding:8px 0}
 .day small{font-size:11px;color:#737373}.day b{font-size:18px}
 .day.on{background:#000;border-color:#000;color:#fff}.day.on small{color:#d4d4d4}
@@ -1493,7 +1493,7 @@ function pickupOk(c){ const pk=c.pickup||{}; const isDrop=pk.lieu===PK_DROP; con
   const wd=pk.date?new Date(pk.date+'T12:00:00').getDay():0; // un samedi ou un dimanche choisi avant ne compte plus
   return !!(pk.date&&wd!==0&&wd!==6&&pk.slot&&pk.lieu&&(pk.lieu!=='À mon adresse'||(pk.adresse||'').trim().length>5)&&(!isDrop||(dr&&!dr.loading&&(pk.agent||!dr.agents.length)))); }
 function pickupFormHTML(c){ const pk=c.pickup||{}; const isDrop=pk.lieu===PK_DROP; const dr=isDrop?dropState(c):null;
-  const days=[]; for(let i=1;days.length<6;i++){ const d=new Date(Date.now()+i*86400000); if(d.getDay()===0||d.getDay()===6) continue; days.push(d); } // ni samedi ni dimanche
+  const days=[]; for(let i=1;days.length<15;i++){ const d=new Date(Date.now()+i*86400000); if(d.getDay()===0||d.getDay()===6) continue; days.push(d); } // ni samedi ni dimanche
   const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   const dayLbl=d=>{ const w=d.toLocaleDateString(LOC(),{weekday:'short'}).replace('.',''); return `<small>${w}</small><b>${d.getDate()}</b><small>${d.toLocaleDateString(LOC(),{month:'short'}).replace('.','')}</small>`; };
   const sec=(t,body)=>`<div class="stp-q"><span class="ql">${t}</span>${body}</div>`;
@@ -1501,7 +1501,9 @@ function pickupFormHTML(c){ const pk=c.pickup||{}; const isDrop=pk.lieu===PK_DRO
       ${pk.lieu===PK_HOME?`<p class="small muted" style="margin:8px 0 0">${feeTxt(pkFee(c))}.</p>`:''}
       ${pk.lieu==='À mon adresse'?`<div class="adr-wrap"><input id="pkadr" class="inp" style="margin-top:10px" data-pk="adresse" data-places="1" autocomplete="off" value="${esc(pk.adresse||'')}" placeholder="Numéro, rue, ville"><div class="adr-list" id="pkadrList" role="listbox" hidden></div></div>`:''}
       ${isDrop?dropPickerHTML(c,dr):''}`)}
-      ${sec('Quel jour?',`<div class="days">${days.map(d=>`<button class="day ${pk.date===iso(d)?'on':''}" data-act="pk" data-k="date" data-v="${iso(d)}">${dayLbl(d)}</button>`).join('')}</div>`)}
+      ${sec('Quel jour?',`<div class="days">${days.map(d=>`<button class="day ${pk.date===iso(d)?'on':''}" data-act="pk" data-k="date" data-v="${iso(d)}">${dayLbl(d)}</button>`).join('')}</div>
+      <div class="field" style="margin-top:10px"><label for="pkother" class="small">Autre date</label><input id="pkother" type="date" class="inp ${pk.date&&!days.some(d=>iso(d)===pk.date)?'on':''}" data-pk="date" min="${iso(days[0])}" max="${iso(new Date(Date.now()+60*86400000))}" value="${pk.date&&!days.some(d=>iso(d)===pk.date)?pk.date:''}">
+      ${pk.date&&[0,6].includes(new Date(pk.date+'T12:00:00').getDay())?`<div class="small" style="color:var(--bad)">Choisissez un jour de semaine (lundi au vendredi).</div>`:''}</div>`)}
       ${sec('À quelle heure?',`<div class="chips">${['8 h à 12 h','12 h à 16 h','16 h à 20 h'].map(o=>`<button class="chip ${pk.slot===o?'on':''}" data-act="pk" data-k="slot" data-v="${o}">${o}</button>`).join('')}</div>`)}`; }
 function pickupLabel(c){ const pk=c.pickup||{}; const w=pickupWhen(c); if(!w) return ''; return `${w.label}, ${pk.slot} · ${pk.lieu===PK_DROP?'dépôt chez ':''}${pickupWhere(c)}`; }
 function pickupApi(c){ const pk=c.pickup||{};
@@ -2646,10 +2648,13 @@ const RD={type:'',date:'',slot:''};
 function openRdv(t){ RD.type=t; RD.date=t==='appel'?localIso(new Date()):''; RD.slot=''; renderRdv(); }
 const localIso = d => { const z=new Date(d.getTime()-d.getTimezoneOffset()*60000); return z.toISOString().slice(0,10); };
 const RDV_NOW='Immédiatement';
+// Déc. 2026 : rappel par un conseiller aux 30 minutes, de 9 h à 19 h (au lieu d'aux 2 heures)
+const CALL_SLOTS=[]; for(let m=9*60;m<=19*60;m+=30) CALL_SLOTS.push(Math.floor(m/60)+' h'+(m%60?' 30':''));
+const slotMin = x => { const m=String(x).match(/(\d{1,2})\s*h(?:\s*(\d{2}))?/); return m?(+m[1])*60+(+(m[2]||0)):0; };
 function renderRdv(){ const appel=RD.type==='appel'; const today=localIso(new Date()); const tmr=localIso(new Date(Date.now()+86400000));
-  const isToday=RD.date===today, hNow=new Date().getHours();
+  const isToday=RD.date===today, nowMin=new Date().getHours()*60+new Date().getMinutes();
   // Appel : « Immédiatement » en premier (aujourd'hui seulement); les heures déjà passées aujourd'hui sont retirées
-  const slots=appel?[...(isToday?[RDV_NOW]:[]), ...['9 h','11 h','13 h','15 h','17 h','19 h'].filter(x=>!isToday||parseInt(x)>hNow)]:['9 h 30','11 h','13 h 30','15 h','16 h 30','18 h'];
+  const slots=appel?[...(isToday?[RDV_NOW]:[]), ...CALL_SLOTS.filter(x=>!isToday||slotMin(x)>nowMin+15)]:['9 h 30','11 h','13 h 30','15 h','16 h 30','18 h'];
   $('#modal').innerHTML=`<div class="sheet-bg" data-act="close"><div class="sheet"><div class="hd"><h2>${RD.type==='appel'?(S.current&&S.current.estimate?'Parler à un conseiller Shopicar':'Planifier un appel'):'Prendre un rendez-vous'}</h2><button class="x" data-act="close" aria-label="Fermer">×</button></div>
   <div class="bd"><p class="muted" style="margin:0">${RD.type==='appel'?(S.current&&S.current.estimate?`Choisissez le moment qui vous convient : un conseiller Shopicar vous rappelle${S.current.answers.cell?' au '+esc(S.current.answers.cell):''} pour répondre à vos questions.`:'Un acheteur Shopicar vous rappelle pour répondre à vos questions sur l\'offre.'):'Venez montrer votre auto à notre centre ou à un garage partenaire. L\'inspection prend de 15 à 20 minutes.'}</p>
   <div class="field"><label for="rdd">Date</label><input id="rdd" type="date" class="inp" min="${appel?today:tmr}" value="${RD.date}"></div>

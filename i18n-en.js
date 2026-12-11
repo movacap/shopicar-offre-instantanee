@@ -532,6 +532,8 @@ window.I18N_EN = {
 "Numéro, rue, ville": "Number, street, city",
 "Où?": "Where?",
 "Quel jour?": "Which day?",
+"Autre date": "Other date",
+"Choisissez un jour de semaine (lundi au vendredi).": "Choose a weekday (Monday to Friday).",
 "8 h à 12 h": "8 a.m. to 12 p.m.",
 "12 h à 16 h": "12 p.m. to 4 p.m.",
 "16 h à 20 h": "4 p.m. to 8 p.m.",
