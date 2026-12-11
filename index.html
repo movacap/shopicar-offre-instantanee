@@ -478,6 +478,7 @@ details.details:not([open]){gap:0}
   .wrap.garage .gcar .amt{white-space:nowrap}
   .wrap.garage .gcar .bot{flex-direction:column-reverse;align-items:flex-start;gap:10px;margin-top:auto}
   .wrap.garage>*:not(.swipe){grid-column:1/-1}
+  .wrap.garage.solo{max-width:560px} /* déconnecté, garage vide : colonne étroite centrée */
   .wrap.garage>.btn{width:auto;justify-self:start;min-width:280px}
   .g-filt{display:flex;gap:8px}.g-filt .chip{padding:8px 14px;font-size:14px;gap:7px}
   .g-head h2{font-size:24px}.g-head .g-add{padding:12px 22px;font-size:15.5px}
@@ -1721,7 +1722,7 @@ function garageCard(c){ const st=statusInfo(c); const noArch=!c.archived && hasC
     </div></div>`; }
 function vGarage(){ const all=S.cars.slice().sort((a,b)=>b.createdAt-a.createdAt); const cars=all.filter(c=>!c.archived), arch=all.filter(c=>c.archived); const pv=PV.get(); const gf=S.gf||(GROUPS.map(g=>g[0]).find(k=>cars.some(c=>carGroup(c)===k))||'encours'); const shown=cars.filter(c=>carGroup(c)===gf);
   return `${topbar()}
-  <div class="wrap garage">
+  <div class="wrap garage ${!(pv&&pv.token)&&!cars.length&&!IS_ADMIN?'solo':''}">
     ${IS_ADMIN?`<div class="card" style="border-color:var(--acc);gap:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span class="stat info">Mode Super Admin actif</span><span class="small muted">${ADMIN_ME?esc(ADMIN_ME.name||ADMIN_ME.email||fmtCell(ADMIN_ME.phone)):''}</span></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="admin-leads" style="width:auto;padding:0 18px">📥 Leads entrants</button><button class="btn sec" data-act="admin-cancels" style="width:auto;padding:0 18px">🛑 Annulations</button><button class="btn sec" data-act="admin-dropoff" style="width:auto;padding:0 18px">📍 Points de dépôt</button><button class="btn sec" data-act="admin-settings" style="width:auto;padding:0 18px">⚙️ Réglages</button><button class="btn sec" data-act="admin-users" style="width:auto;padding:0 18px">👤 Super Admins</button></div></div>`:''}
     ${pv&&pv.token?'':`<div class="card"><h3>Retrouvez toutes vos autos</h3><p class="muted small" style="margin:0">Connectez-vous avec votre cellulaire pour voir votre garage sur tous vos appareils.</p><button class="btn sec" data-act="login">Me connecter avec mon cellulaire</button></div>`}
