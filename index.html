@@ -613,6 +613,10 @@ const LEAD_SOURCE = (()=>{ const K='sc_source', TTL=30*864e5;
       referrer:(document.referrer||'').slice(0,200), landing:(location.pathname+location.search).slice(0,200), at:new Date().toISOString() };
     let old=null; try{ old=JSON.parse(localStorage.getItem(K)||'null'); }catch(e){}
     if(old && Date.now()-Date.parse(old.at||0)>TTL) old=null;
+    // Déc. 2026 : la source d'un partenaire (lien ou QR partenaire) ne vaut que dans le parcours partenaire.
+    // Une visite directe sur shopicar.com depuis le même appareil n'hérite plus de « OK Pneus Hamel » ou autre partenaire.
+    const isPartnerSrc = o => o && (o.utm_source==='partenaire' || /\/(partenaire|partner)\//.test(o.landing||''));
+    if(!PARTNER_TOKEN && isPartnerSrc(old)){ old=null; try{ localStorage.removeItem(K); }catch(e){} }
     if(fresh.qr || fresh.utm_source){ if(!old || !old.qr || fresh.qr || PARTNER_TOKEN){ try{ localStorage.setItem(K,JSON.stringify(fresh)); }catch(e){} return fresh; } }
     return old;
   }catch(e){ return null; } })();
