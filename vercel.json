@@ -29,6 +29,9 @@
     },
     "api/qa.js": {
       "maxDuration": 300
+    },
+    "api/weekly.js": {
+      "maxDuration": 300
     }
   },
   "headers": [
@@ -101,6 +104,10 @@
     {
       "path": "/api/qa",
       "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/weekly",
+      "schedule": "0 14 * * *"
     }
   ]
 }

@@ -1,7 +1,7 @@
 // Évaluation sur le serveur : comparables (cache 7 jours) + api/_lib/pricing.js. Plus les offres réelles des acheteurs du réseau (360inspek) quand il y en a.
 // clientView : seulement ce que le particulier voit (offre, offre avant ajustements, ajustements d'état déclarés).
 // internalView : marge, valeur wholesale, frais et comparables, pour le Super Admin et la fiche 360inspek seulement.
-import { getMarket } from './market.js';
+import { getMarket, getMarketWeekly } from './market.js';
 import { computeOffer } from './pricing.js';
 import { loadSettings, pricingFrom } from './settings.js';
 import { getCbb, pickTrim, cbbAdjust } from './cbb.js';
@@ -19,8 +19,10 @@ async function getBids(v) {
   } catch (e) { console.warn('[valuation] offres réseau', e?.message || e); return []; }
 }
 
-export async function valuate({ vin, vehicle, answers }) {
-  const [m, bids, settings, cbbData] = await Promise.all([getMarket({ vin, vehicle, km: answers && answers.km }), getBids(vehicle), loadSettings().catch(() => ({})),
+export async function valuate({ vin, vehicle, answers, weekly = null }) {
+  // weekly : actualisation hebdomadaire (offres dynamiques) → comparables revérifiés sans AI quand c'est possible
+  const marketP = weekly ? getMarketWeekly({ vin, vehicle, km: answers && answers.km, ...weekly }) : getMarket({ vin, vehicle, km: answers && answers.km });
+  const [m, bids, settings, cbbData] = await Promise.all([marketP, getBids(vehicle), loadSettings().catch(() => ({})),
     getCbb(vin, answers && answers.km)]);
   const market = { ...m, bids };
   const a = { ...(answers || {}), km: Number(String((answers && answers.km) ?? '').replace(/[^\d]/g, '')) || 0 };

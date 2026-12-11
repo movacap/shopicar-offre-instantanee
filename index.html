@@ -217,6 +217,18 @@ a.btn,a.btn:visited{text-decoration:none}
 .stat.warn{background:var(--soft);color:#404040;border:1px solid #e5e5e5}
 .stat.bad{background:var(--bad-soft);color:var(--bad)}
 .stat.info{background:var(--acc-soft);color:var(--acc)}
+/* Offres dynamiques : évolution de l'offre (déc. 2026) */
+.oh{background:#fff;border:1px solid #e5e5e5;border-radius:18px;padding:18px;display:grid;gap:12px}
+.oh h3{margin:0;font-size:18px}.oh .sub{margin:-6px 0 0;color:#525252;font-size:14px}
+.oh-per{display:flex;gap:6px;flex-wrap:wrap}.oh-per button{border:0;background:none;padding:6px 12px;border-radius:99px;font:inherit;font-size:14px;color:#737373;cursor:pointer}
+.oh-per button.on{background:#f1f1f1;color:#0a0a0a;font-weight:600}
+.oh-kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px}.oh-kpi .k{font-size:13px;color:#737373}.oh-kpi .v{font-size:22px;font-weight:700}
+.oh-up{color:#15803d}.oh-down{color:#b91c1c}.oh-flat{color:#525252}
+.oh-chart{border:1px solid #eee;border-radius:14px;padding:8px 4px 4px;overflow:hidden}.oh-chart svg{display:block;width:100%;height:auto}
+.oh-tip{font-size:13px;color:#404040;min-height:18px}
+.oh-track{border-top:1px solid #eee;padding-top:12px;display:grid;gap:4px;font-size:14px}
+.oh-ctl{display:flex;gap:14px;flex-wrap:wrap;margin-top:4px}.oh-ctl button{border:0;background:none;padding:0;font:inherit;font-size:13px;color:#525252;text-decoration:underline;cursor:pointer}
+.oh-prev{font-size:12px;background:#fef3c7;color:#92400e;border-radius:8px;padding:6px 10px}
 /* Super Admin : état de l'offre d'un lead (déc. 2026) */
 .deal{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:5px 11px;border-radius:8px;width:max-content;letter-spacing:.01em}
 .deal.acc{background:#dcfce7;color:#166534;border:1px solid #86efac}.deal.val{background:#fef3c7;color:#92400e;border:1px solid #fcd34d}
@@ -1267,6 +1279,51 @@ function wishHTML(c){ if(c.wish) return `<div class="card"><div class="jrow"><di
 const nbsp = t => String(t).replace(/ /g,'\u00a0');
 function fastStickyHTML(c){ if(c.refused||Date.now()>c.expiresAt) return ''; const bl=fastBonusLive(c), tot=c.estimate+(bl?BONUS_24H:0);
   return `<div class="sticky-cta mob-only"><div class="in"><div class="amt-s num"><span>${bl?'Avec boni 24 h':'Votre offre'}</span><b>${nbsp(money(tot))}</b></div><button class="btn pri" data-act="initial-ok">Accepter l'offre</button></div></div>`; }
+/* ---- Offres dynamiques (déc. 2026) : « Évolution de votre offre Shopicar » sous la carte d'offre ----
+   Seulement les vraies offres (première offre + offres hebdomadaires), jamais de points inventés. Le client voit la section quand le
+   suivi hebdomadaire est en ligne (réglage Super Admin) ; un Super Admin la voit aussi en mode fantôme (aperçu, offres non envoyées). */
+const OH={}, OHload={}; let OH_PER='3m', OH_TIP='';
+async function loadOfferHistory(ids){ ids=ids.filter(id=>id&&!OHload[id]); if(!ids.length) return; ids.forEach(id=>OHload[id]=true);
+  try{ const r=await fetch(BASE+'/api/dossier',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'offer-history', ids})});
+    const j=await r.json().catch(()=>({})); Object.assign(OH, (j&&j.items)||{}); OH._preview=!!(j&&j.preview); rerender(); }catch(e){} }
+const ohDate = t => new Date(t).toLocaleDateString(LOC(),{day:'numeric',month:'short'});
+function ohChartSVG(pts){ const W=640,H=240,L=64,R=14,T=14,B=30; const xs=pts.map(p=>Date.parse(p.at)), ys=pts.map(p=>p.amount);
+  const x0=Math.min(...xs), x1=Math.max(...xs), span=Math.max(1,x1-x0); const yMax=Math.max(...ys)*1.12, yMin=0;
+  const X=t=>pts.length<2?L+(W-L-R)/2:L+(t-x0)/span*(W-L-R), Y=v=>T+(1-(v-yMin)/(yMax-yMin||1))*(H-T-B);
+  const grid=[0,0.25,0.5,0.75,1].map(f=>{ const v=yMin+f*(yMax-yMin); return `<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eee" stroke-dasharray="3 4"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="#737373">${esc(Math.round(v/100)*100>=1000?money(Math.round(v/100)*100):money(Math.round(v)))}</text>`; }).join('');
+  const line=pts.map((p,i)=>`${i?'L':'M'}${X(Date.parse(p.at)).toFixed(1)},${Y(p.amount).toFixed(1)}`).join(' ');
+  const area=pts.length>1?`${line} L${X(x1)},${H-B} L${X(x0)},${H-B} Z`:'';
+  const step=Math.max(1,Math.ceil(pts.length/6)); const labels=pts.map((p,i)=>i%step===0||i===pts.length-1?`<text x="${X(Date.parse(p.at))}" y="${H-10}" text-anchor="middle" font-size="12" fill="#737373">${esc(ohDate(p.at))}</text>`:'').join('');
+  const dots=pts.map((p,i)=>{ const d=i?p.amount-pts[i-1].amount:null; const tip=`${ohDate(p.at)} · ${money(p.amount)}${d===null?' · première offre':d===0?' · inchangée':` · ${d>0?'+':''}${money(d)}`}${p.shadow?' · fantôme':''}`;
+    return `<circle cx="${X(Date.parse(p.at))}" cy="${Y(p.amount)}" r="${i===pts.length-1?6:4.5}" fill="${i===pts.length-1?'#0090FF':'#fff'}" stroke="#0090FF" stroke-width="2" ${p.shadow?'stroke-dasharray="2 2"':''} data-act="oh-pt" data-tip="${esc(tip)}" style="cursor:pointer"><title>${esc(tip)}</title></circle>`; }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Évolution de l'offre"><defs><linearGradient id="ohg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0090FF" stop-opacity=".18"/><stop offset="1" stop-color="#0090FF" stop-opacity="0"/></linearGradient></defs>
+    ${grid}${area?`<path d="${area}" fill="url(#ohg)"/>`:''}<path d="${line}" fill="none" stroke="#0090FF" stroke-width="2.5" stroke-linejoin="round"/>${dots}${labels}</svg>`; }
+function offerTrackHTML(c){ if(!c||!c.id||c.demo||DEMO_OFFERS) return ''; const pv=WEEKLY_MODE!=='live';
+  if(pv&&!IS_ADMIN) return '';
+  if(!(c.id in OH)){ loadOfferHistory([c.id]); return ''; }
+  const h=OH[c.id]; if(!h||!h.tracking) return '';
+  const all=(h.offers||[]).filter(o=>!o.review).map(o=>({...o, amount:+o.amount}));
+  if(!all.length) return '';
+  const per={ '1m':30,'3m':91,'6m':182,'1a':365 }[OH_PER]; const pts=per?all.filter(o=>Date.now()-Date.parse(o.at)<=per*864e5):all; const P=pts.length?pts:[all[all.length-1]];
+  const cur=all[all.length-1], first=all[0], prev=all.length>1?all[all.length-2]:null, high=Math.max(...all.map(o=>o.amount));
+  const dF=cur.amount-first.amount, pct=first.amount?dF/first.amount*100:0, dW=prev?cur.amount-prev.amount:null;
+  const cls=d=>d>0?'oh-up':d<0?'oh-down':'oh-flat', sgn=d=>`${d>0?'+':d<0?'−':''}${money(Math.abs(d))}`;
+  const t=h.tracking, active=t.status==='active', next=t.next_at?new Date(t.next_at).toLocaleDateString(LOC(),{day:'numeric',month:'long'}):'';
+  const ST={ opted_out:'Suivi arrêté à votre demande', sold_elsewhere:'Véhicule indiqué comme vendu', pending_purchase:'Suivi en pause : achat en cours', purchased:'Véhicule acheté par Shopicar', paused:'Suivi en pause', archived:'Suivi arrêté' };
+  return `<div class="oh">
+    ${pv?`<div class="oh-prev">Aperçu Super Admin · mode fantôme : ces offres hebdomadaires sont calculées mais ni montrées au client ni envoyées.</div>`:''}
+    <h3>Évolution de votre offre Shopicar</h3><p class="sub">Julia surveille le marché automobile pour vous, chaque semaine.</p>
+    <div class="oh-per">${[['1m','1 mois'],['3m','3 mois'],['6m','6 mois'],['1a','1 an'],['tout','Tout']].map(([k,l])=>`<button class="${OH_PER===k?'on':''}" data-act="oh-per" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="oh-kpi"><div><div class="k">Offre actuelle</div><div class="v num">${money(cur.amount)}</div>${dW===null?'':`<div class="small ${cls(dW)}">${dW===0?'Maintenue cette semaine':`${dW>0?'↑':'↓'} ${money(Math.abs(dW))} depuis la semaine dernière`}</div>`}</div>
+      <div><div class="k">Depuis la première offre</div><div class="v num ${cls(dF)}">${all.length>1?`${sgn(dF)} (${pct.toFixed(1).replace('.',',')} %)`:'—'}</div>${all.length>1?`<div class="small muted">Plus haute : ${money(high)}</div>`:''}</div></div>
+    <div class="oh-chart">${ohChartSVG(P)}</div>
+    <div class="oh-tip">${esc(OH_TIP)}</div>
+    ${all.length<2?`<p class="small muted" style="margin:0">Voici votre première offre. Le graphique se mettra à jour automatiquement chaque semaine.</p>`:''}
+    <div class="oh-track">${active?`<b>🔄 Suivi automatique activé</b><span class="muted">Julia analyse le marché chaque semaine pour vous proposer une offre Shopicar actualisée.</span>${next?`<span>Prochaine actualisation : <b>${esc(next)}</b></span>`:''}<span class="muted small">Vous recevrez votre nouvelle offre par texto.</span>`
+      :`<b>${esc(ST[t.status]||'Suivi arrêté')}</b>`}
+      <div class="oh-ctl">${active?`<button data-act="oh-set" data-v="opted_out">Arrêter le suivi</button><button data-act="oh-set" data-v="sold_elsewhere">Mon véhicule a été vendu</button>`
+        :['opted_out','sold_elsewhere'].includes(t.status)?`<button data-act="oh-set" data-v="active">Réactiver le suivi</button>`:''}</div></div>
+  </div>`; }
 function fastOfferHTML(c){ const bl=fastBonusLive(c), tot=c.estimate+(bl?BONUS_24H:0), expired=Date.now()>c.expiresAt;
   if(c.refused) return `<div class="best fastbox"><span class="tag off">Offre refusée</span><h2>Vous avez refusé cette offre</h2><div class="amt num dim">${amtHTML(c.estimate)}</div><p style="margin:0">Vous avez changé d'idée? Parlez à un conseiller ou demandez à Julia de chercher un meilleur prix.</p><button class="btn sec" data-act="refuse-undo">Revoir mon offre</button></div>`;
   if(expired) return `<div class="best fastbox"><span class="tag off">Offre expirée</span>
@@ -1348,6 +1405,7 @@ function vEstimate(){ const c=S.current; if(!c) return vGarage(); if(c.status===
       <div class="amt num">${amtHTML(c.estimate)}</div>
       <div class="small">Cette estimation est basée sur les données du marché et les caractéristiques de votre véhicule.</div>
     </div>`:estimateCardHTML(c)}
+    ${offerTrackHTML(c)}
         ${!fast&&more&&c.fastTrack?`<div class="card guard"><div class="jrow"><div class="julia-av">J</div><div><span class="stepk">Prochaine étape : Julia en direct</span><p style="margin:2px 0 0">${GUARD_TXT[(c.fastTrack||{}).raison]||GUARD_TXT.categorie}</p></div></div>
       <p class="muted small" style="margin:0">Ajoutez simplement 6 photos et indiquez les dommages éventuels. Julia consultera ensuite les centaines d'acheteurs de notre réseau pour vous obtenir la meilleure offre possible.</p></div>`:''}
     ${showPhotos?`<div class="best${fast&&more?' ok':''}" id="bestBox">
@@ -1637,7 +1695,8 @@ function vAccept(){ const c=S.current; const pk=c.pickup||{}; const fin=c.answer
 /* Frais de cueillette « On vient chez moi » : réglé dans le Super Admin (déduit du paiement). Le montant est figé dans le dossier
    quand le client choisit la cueillette; les rendez-vous confirmés avant ce frais restent sans frais. */
 let PICKUP_FEE = 150;
-function loadPickupFee(){ return fetch(BASE+'/api/settings?public=1').then(r=>r.json()).then(j=>{ const n=Number(j&&j.pickupFee); if(Number.isFinite(n)&&n>=0&&n!==PICKUP_FEE){ PICKUP_FEE=n; rerender(); } }).catch(()=>{}); }
+let WEEKLY_MODE='shadow';
+function loadPickupFee(){ return fetch(BASE+'/api/settings?public=1').then(r=>r.json()).then(j=>{ if(j&&j.weeklyMode&&j.weeklyMode!==WEEKLY_MODE){ WEEKLY_MODE=j.weeklyMode; rerender(); } const n=Number(j&&j.pickupFee); if(Number.isFinite(n)&&n>=0&&n!==PICKUP_FEE){ PICKUP_FEE=n; rerender(); } }).catch(()=>{}); }
 const PK_HOME = 'À mon adresse';
 function pkFee(c){ const pk=(c&&c.pickup)||{}; if(pk.lieu!==PK_HOME) return 0; if(typeof pk.fee==='number') return pk.fee;
   return (c.acceptRdvAt||c.prepSentAt||['planifiee','payee'].includes(c.status)) ? 0 : PICKUP_FEE; }
@@ -1823,6 +1882,8 @@ function ldHistory(o, ft, d){ d=d||{}; const H=[]; const fast=isFt(ft); const ct
     else if(e.type==='callback') H.push({at:e.at, by:'Client', t:`Rappel demandé${e.when?` : ${e.when}`:''}`});
     else if(e.type==='pickup'||e.type==='rdv') H.push({at:e.at, by:'Client', t:`Rendez-vous choisi${e.when?` : ${e.when}`:''}${e.where?` · ${e.where}`:''}`});
   }
+  for(const w of (d.weekly||[])){ if(w.kind!=='hebdo') continue; const au=w.audit||{};
+    H.push({at:w.at, amt:+w.amount, by:'Julia (calcul hebdomadaire)', t:`Offre hebdomadaire${w.shadow?' (fantôme, non envoyée)':''}${w.review?` — EN RÉVISION : ${au.revision||''}`:''}${au.actualisation_marche?` · marché : ${au.actualisation_marche==='verification'?'annonces revérifiées sans AI':au.actualisation_marche==='recherche_ai'?'nouvelle recherche AI':'cache'}`:''}${au.km_estime?` · ${Number(au.km_estime).toLocaleString(LOC())} km estimés`:''}`}); }
   for(const f of ((o&&o.offers)||[])){
     if(!f.final) H.push({at:f.at, amt:+f.amount, by:f.by||'Réseau Shopicar', t:`Offre reçue d'un acheteur du réseau${f.note?` — « ${String(f.note).slice(0,120)} »`:''}`});
     if(f.response==='accepted') H.push({at:f.responded_at, amt:+f.amount, by:'Client', t:'Client accepte l\'offre ferme'});
@@ -1878,7 +1939,7 @@ function vAdminLead(){ const C=LD.cur;
         <span class="k">Dossier</span><span class="v small num">${esc(d.app_car_id)}</span></div></div>
     <div class="card"><h3 style="margin:0">Historique des offres</h3>
       <p class="muted small" style="margin:0">Estimation ou offre initiale, offres officielles et contre-offres envoyées de desk, acceptations et validations, avec qui et quand.</p>
-      ${ldHistoryHTML(C.offers360, ftS||ftF, {created_at:d.created_at, estimate:d.estimate, wantMore:!!st.wantMore, wishAt:st.wishAt, wishWhy:st.wishWhy, estFb:st.estFb, estFbAt:st.estFbAt, estBeat:st.estBeat, estBeatAt:st.estBeatAt, estWho:st.estWho, netOffers:C.offers360?[]:(d.offers||[]).filter(o=>!o.final), initialRefusedAt:st.initialRefusedAt, initialRefusedAmount:st.initialRefusedAmount, wish:st.wish||d.wish})}</div>
+      ${ldHistoryHTML(C.offers360, ftS||ftF, {created_at:d.created_at, estimate:d.estimate, wantMore:!!st.wantMore, weekly:((C.tracking||{}).offers||[]), wishAt:st.wishAt, wishWhy:st.wishWhy, estFb:st.estFb, estFbAt:st.estFbAt, estBeat:st.estBeat, estBeatAt:st.estBeatAt, estWho:st.estWho, netOffers:C.offers360?[]:(d.offers||[]).filter(o=>!o.final), initialRefusedAt:st.initialRefusedAt, initialRefusedAmount:st.initialRefusedAmount, wish:st.wish||d.wish})}</div>
     <div class="card"><h3>Client</h3><div class="kv">
       <span class="k">Nom</span><span class="v">${esc(p.full_name||a.nom||d.prenom||'—')}</span>
       <span class="k">Cellulaire</span><span class="v">${d.phone_e164?`<a href="tel:${esc(d.phone_e164)}" style="color:var(--acc)">${esc(fmtCell(d.phone_e164))}</a>${d.phone_verified?' ✓ confirmé':' (non confirmé)'}`:'—'}</span>
@@ -2052,11 +2113,11 @@ async function loadSettingsUI(){ SET.busy=true; SET.err=''; SET.msg=''; rerender
 const comfortTxt = c => Object.entries(c||{}).map(([m,l])=>`${m}: ${l.join(', ')}`).join('\n');
 function parseComfort(t){ const o={}; String(t||'').split(/\n+/).forEach(line=>{ const i=line.indexOf(':'); if(i<1) return; const mk=line.slice(0,i).trim().toLowerCase(); const ms=line.slice(i+1).split(',').map(x=>x.trim().toLowerCase()).filter(Boolean); if(mk&&ms.length) o[mk]=(o[mk]||[]).concat(ms); }); return o; }
 function readSettingsForm(){ const v=id=>($('#'+id)||{}).value, c=id=>!!($('#'+id)||{}).checked;
-  return { maxAge:v('setAge'), maxKm:v('setKm'), minOffer:v('setMin'), maxOffer:v('setMax'), useComfortList:c('setList'), listV2:true, pickupsToJulia:c('setPickup'), requireKnownTrim:c('setTrim'), compsModel:v('setCompsModel')||'sonnet',
+  return { maxAge:v('setAge'), maxKm:v('setKm'), minOffer:v('setMin'), maxOffer:v('setMax'), useComfortList:c('setList'), listV2:true, pickupsToJulia:c('setPickup'), requireKnownTrim:c('setTrim'), compsModel:v('setCompsModel')||'sonnet', weeklyMode:v('setWeeklyMode')||'shadow',
     comfort:parseComfort(v('setComfort')), soumission:parseComfort(v('setSoumission')), luxury:String(v('setLux')||'').split(/[,\n]+/).map(x=>x.trim()).filter(Boolean), luxMarginMakes:String(v('setLuxMargin')||'').split(/[,\n]+/).map(x=>x.trim()).filter(Boolean),
     dropoff:(SET.data||{}).dropoff||[], // géré dans l'écran « Points de dépôt »
     ...Object.fromEntries(PRICE_FIELDS.map(k=>[k, v('pf_'+k)])) }; }
-const PRICE_FIELDS=['feeMin','feeMax','feeLowAt','feeHighAt','spreadMin','spreadForte','spreadNormale','spreadFaible','spreadRecentForte','spreadRecentNormale','spreadRecentFaible','carfaxPct','carfaxCapPct','vgaPct','fewCompsN','fewCompsPts','spreadModelTxt','spreadPriceTxt','cbbOptPct','cbbOptMin','cbbGuardPct','condExcellentPct','condTresBonPct','condPassablePct','condPassableMin','condMauvaisPct','condMauvaisMin','luxMarginMin','pickupFee','tires2Lt12','tires2_1to3','tires2Old'];
+const PRICE_FIELDS=['feeMin','feeMax','feeLowAt','feeHighAt','spreadMin','spreadForte','spreadNormale','spreadFaible','spreadRecentForte','spreadRecentNormale','spreadRecentFaible','carfaxPct','carfaxCapPct','vgaPct','fewCompsN','fewCompsPts','spreadModelTxt','spreadPriceTxt','cbbOptPct','cbbOptMin','cbbGuardPct','condExcellentPct','condTresBonPct','condPassablePct','condPassableMin','condMauvaisPct','condMauvaisMin','luxMarginMin','pickupFee','tires2Lt12','tires2_1to3','tires2Old','weeklyMaxUp','weeklyMaxDown','weeklyMinComps','weeklyFullSearchDays'];
 function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().getFullYear();
   const numF=(id,label,val,def,hint)=>`<div class="field"><label for="${id}">${label}</label><input id="${id}" class="inp num" inputmode="numeric" value="${esc(String(val))}"><div class="muted small">${hint||''}${def!==undefined?` Par défaut : ${esc(Number(def).toLocaleString(LOC()))}.`:''}</div></div>`;
   const tog=(id,label,on,hint)=>`<label class="small" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="${id}" ${on?'checked':''} style="margin-top:3px;width:18px;height:18px"><span><b>${label}</b>${hint?`<br><span class="muted">${hint}</span>`:''}</span></label>`;
@@ -2138,6 +2199,17 @@ function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().
     <div class="card"><h3>Points de dépôt (drop-off)</h3>
       <p class="muted small" style="margin:0">Les agents Shopicar où le client peut aller porter son auto. ${(d.dropoff||[]).filter(a=>a.active).length} point(s) actif(s).</p>
       <button class="btn sec" data-act="admin-dropoff">📍 Gérer les points de dépôt</button></div>
+    <div class="card"><h3>Offres dynamiques (actualisation hebdomadaire)</h3>
+      <p class="muted small" style="margin:0">Chaque véhicule suivi reçoit une offre recalculée chaque semaine (même calcul et même marge Shopicar). Les annonces déjà trouvées sont revérifiées sans AI; une nouvelle recherche AI seulement quand c'est nécessaire.</p>
+      <div class="field"><label for="setWeeklyMode">Mode</label><select id="setWeeklyMode" class="inp">
+        <option value="off" ${d.weeklyMode==='off'?'selected':''}>Arrêt (urgence) : aucun calcul</option>
+        <option value="shadow" ${d.weeklyMode!=='off'&&d.weeklyMode!=='live'?'selected':''}>Fantôme : calcul gardé, rien de montré ni envoyé au client</option>
+        <option value="live" ${d.weeklyMode==='live'?'selected':''}>En ligne : graphique visible par le client</option></select>
+        <div class="muted small">Les textos hebdomadaires de Julia ne partent pas encore, même en ligne : prochaine étape, après validation.</div></div>
+      <div class="row">${numF('pf_weeklyMaxUp','Hausse maximale par semaine ($)',d.weeklyMaxUp??1000,D.weeklyMaxUp)}${numF('pf_weeklyMaxDown','Baisse au-delà de laquelle un humain révise ($)',d.weeklyMaxDown??1500,D.weeklyMaxDown)}</div>
+      <div class="row">${numF('pf_weeklyMinComps','Annonces encore en ligne minimum (sinon recherche AI)',d.weeklyMinComps??4,D.weeklyMinComps)}${numF('pf_weeklyFullSearchDays','Recherche AI complète au plus tard après (jours)',d.weeklyFullSearchDays??28,D.weeklyFullSearchDays)}</div>
+      <button class="btn sec" data-act="weekly-run">▶︎ Lancer l'actualisation maintenant (véhicules dus)</button>
+      ${SET.weekly?`<pre class="small" style="white-space:pre-wrap;margin:0;background:#f8f8f8;border-radius:10px;padding:10px">${esc(SET.weekly)}</pre>`:''}</div>
     <div class="card"><h3>Cueillette à domicile</h3>
       ${numF('pf_pickupFee','Frais de cueillette ($)',d.pickupFee??150,D.pickupFee,'Quand le client choisit « On vient chez moi ». Déduit de son paiement et affiché avant qu\'il confirme. 0 = sans frais. Les rendez-vous déjà choisis gardent leur montant.')}</div>
     <div class="card"><h3>Marques de luxe (toujours vers Julia)</h3>
@@ -2270,6 +2342,17 @@ document.addEventListener('click', async e=>{
   else if(a==='admin-users'){ if(!IS_ADMIN) return; AU.msg=''; go('admin-users'); loadAdminUsers(); }
   else if(a==='au-add'){ const name=($('#auName')||{}).value||'', email=($('#auEmail')||{}).value||'', phone=($('#auPhone')||{}).value||'';
       if(!email.trim()&&!phone.trim()){ toast('Entrez un courriel ou un cellulaire.'); return; } AU.msg=''; loadAdminUsers({action:'admins-add', name, email, phone}); }
+  else if(a==='weekly-run'){ if(!IS_ADMIN) return; SET.weekly='Actualisation en cours… (jusqu\'à 4 minutes)'; rerender();
+    try{ const r=await fetch(BASE+'/api/weekly'); const j=await r.json().catch(()=>({error:'HTTP '+r.status}));
+      SET.weekly=j.error?('Erreur : '+j.error):`Mode ${j.mode} · ${j.processed}/${j.due} véhicule(s) traité(s) · ${j.ai_searches||0} recherche(s) AI · ${j.review||0} en révision · ${Math.round((j.ms||0)/1000)} s\n`+(j.items||[]).map(x=>x.error?`✗ ${x.car} : ${x.error}`:`${x.review?'⚠️':'✓'} ${x.vehicle} : ${money(x.prev||0)} → ${money(x.amount||0)}${x.reason?` (${x.reason})`:''} · ${x.refresh||''}`).join('\n'); }
+    catch(e){ SET.weekly='Erreur : '+e.message; } rerender(); }
+  else if(a==='oh-per'){ OH_PER=el.dataset.v; OH_TIP=''; rerender(); }
+  else if(a==='oh-pt'){ OH_TIP=el.dataset.tip||''; const t=$('.oh-tip'); if(t) t.textContent=OH_TIP; }
+  else if(a==='oh-set'){ const c=S.current; const v=el.dataset.v; if(!c) return;
+    if(v!=='active'&&!confirm(v==='opted_out'?'Arrêter le suivi hebdomadaire de votre offre? Vous ne recevrez plus d\'offres actualisées pour ce véhicule.':'Confirmer que ce véhicule a été vendu? Le suivi hebdomadaire s\'arrête.')) return;
+    try{ const r=await fetch(BASE+'/api/dossier',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'track-set', id:c.id, status:v})}); const j=await r.json().catch(()=>({}));
+      if(!r.ok||!j.ok) throw new Error(j.error||'erreur'); delete OH[c.id]; delete OHload[c.id]; toast(v==='active'?'Suivi réactivé.':v==='opted_out'?'Suivi arrêté.':'Merci! Le suivi est arrêté.'); rerender(); }
+    catch(e){ toast('Impossible pour l\'instant : '+e.message); } }
   else if(a==='au-rm'){ if(!confirm('Retirer ce Super Admin?')) return; AU.msg=''; loadAdminUsers({action:'admins-remove', id:el.dataset.id}); }
   else if(a==='admin-dropoff'){ if(!IS_ADMIN) return; go('admin-dropoff'); loadDropoffUI(); }
   else if(a==='dp-add'){ DP.items.push({id:'', company_id:null, nom:'', adresse:'', ville:'', postal:'', tel:'', heures:'', active:true, isNew:true}); DP.msg=''; rerender(); setTimeout(()=>{ const f=document.querySelector(`[data-dp="${DP.items.length-1}:nom"]`); if(f) f.focus(); },50); }

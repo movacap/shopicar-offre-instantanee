@@ -3,6 +3,7 @@
 // Les offres sont envoyées par l'équipe Shopicar depuis la fiche du véhicule dans 360inspek (agent.shopicar.com).
 import { valuate, internalView } from './_lib/valuation.js';
 import { reportError } from './_lib/ops.js';
+import { trackUpsert } from './_lib/tracking.js';
 
 const FN = 'https://mffgahqikvvqdhblfrfn.supabase.co/functions/v1/shopicar-lead';
 const ACTIONS = new Set(['create', 'status', 'accept', 'initial-accept', 'callback', 'pickup', 'rdv']);
@@ -33,6 +34,11 @@ export default async function handler(req, res) {
       signal: AbortSignal.timeout(b.action === 'create' ? 45000 : 15000),
     });
     const j = await r.json().catch(() => ({ error: 'Réponse invalide' }));
+    // Offres dynamiques (déc. 2026) : la première offre d'un dossier réel démarre son suivi hebdomadaire (jamais bloquant)
+    if (r.ok && b.action === 'create' && b.lead && b.lead.stage === 'offre_initiale' && !b.lead.demo && b.lead.app_car_id && +b.lead.estimate > 0) {
+      const d = String((b.lead.answers || {}).cell || '').replace(/\D/g, ''); const phone = d.length === 10 ? '+1' + d : d.length === 11 ? '+' + d : null;
+      await trackUpsert(String(b.lead.app_car_id).slice(0, 60), phone, b.lead.estimate).catch((e) => console.warn('[suivi] début', e?.message || e));
+    }
     if (j && j.payload) delete j.payload.fee; // donnée interne : jamais renvoyée au téléphone du client
     if (r.status >= 500) reportError('360inspek-desk', `/api/lead (${b.action})`, `HTTP ${r.status} : ${(j && j.error) || ''}`);
     res.setHeader('cache-control', 'no-store');

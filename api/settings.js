@@ -7,7 +7,7 @@ export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store');
   // Public (client) : seulement le frais de cueillette, rien d'autre des réglages
   if (req.method === 'GET' && req.query && req.query.public === '1') {
-    try { const s = await loadSettings(); return res.status(200).json({ pickupFee: s.pickupFee }); }
+    try { const s = await loadSettings(); return res.status(200).json({ pickupFee: s.pickupFee, weeklyMode: s.weeklyMode }); }
     catch (e) { return res.status(200).json({ pickupFee: DEFAULTS.pickupFee }); }
   }
   if (!(await isAdminReq(req))) return res.status(403).json({ error: 'Super Admin seulement' });

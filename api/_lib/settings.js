@@ -30,6 +30,8 @@ export const DEFAULTS = {
   compsModel: 'sonnet', // déc. 2026 : modèle AI de la recherche de comparables (« sonnet » ou « opus »)
   requireKnownTrim: true,
   tires2Lt12: PRICING.TIRES2_LT12, tires2_1to3: PRICING.TIRES2_1TO3, tires2Old: PRICING.TIRES2_OLD, // déc. 2026 : montant ajouté pour un 2e ensemble de pneus, selon l'âge déclaré
+  // Offres dynamiques (déc. 2026) : actualisation hebdomadaire. weeklyMode : off (arrêt d'urgence), shadow (calcul sans rien montrer ni envoyer), live (visible au client)
+  weeklyMode: 'shadow', weeklyMaxUp: 1000, weeklyMaxDown: 1500, weeklyMinComps: 4, weeklyFullSearchDays: 28,
   pickupFee: 150, // déc. 2026 : frais de cueillette quand on va chercher l'auto à l'adresse du client (déduits du paiement)
   dropoff: [], // déc. 2026 : points de dépôt Shopicar (drop-off) gérés par le Super Admin : { nom, adresse, ville, postal, tel, heures }
   // Marge Shopicar (Super Admin) : frais Shopicar et écart détail → wholesale. Valeurs par défaut = PRICING (api/_lib/pricing.js)
@@ -44,7 +46,7 @@ export const DEFAULTS = {
   spreadRecentForte: PRICING.SPREAD_PCT_RECENT.forte, spreadRecentNormale: PRICING.SPREAD_PCT_RECENT.normale, spreadRecentFaible: PRICING.SPREAD_PCT_RECENT.faible,
 };
 const PRICE_KEYS = [['feeMin', 0, 20000], ['feeMax', 0, 20000], ['feeLowAt', 0, 500000], ['feeHighAt', 0, 1000000], ['spreadMin', 0, 50000],
-  ['spreadForte', 0, 60], ['spreadNormale', 0, 60], ['spreadFaible', 0, 60], ['spreadRecentForte', 0, 60], ['spreadRecentNormale', 0, 60], ['spreadRecentFaible', 0, 60], ['carfaxPct', 0, 100], ['carfaxCapPct', 0, 100], ['vgaPct', 0, 100], ['fewCompsN', 0, 50], ['fewCompsPts', 0, 50], ['cbbOptPct', 0, 100], ['cbbOptMin', 0, 10000], ['cbbGuardPct', 0, 100], ['condExcellentPct', 0, 30], ['condTresBonPct', 0, 30], ['condPassablePct', 0, 60], ['condPassableMin', 0, 20000], ['condMauvaisPct', 0, 80], ['condMauvaisMin', 0, 50000], ['luxMarginMin', 0, 100000], ['pickupFee', 0, 5000], ['tires2Lt12', 0, 10000], ['tires2_1to3', 0, 10000], ['tires2Old', 0, 10000]];
+  ['spreadForte', 0, 60], ['spreadNormale', 0, 60], ['spreadFaible', 0, 60], ['spreadRecentForte', 0, 60], ['spreadRecentNormale', 0, 60], ['spreadRecentFaible', 0, 60], ['carfaxPct', 0, 100], ['carfaxCapPct', 0, 100], ['vgaPct', 0, 100], ['fewCompsN', 0, 50], ['fewCompsPts', 0, 50], ['cbbOptPct', 0, 100], ['cbbOptMin', 0, 10000], ['cbbGuardPct', 0, 100], ['condExcellentPct', 0, 30], ['condTresBonPct', 0, 30], ['condPassablePct', 0, 60], ['condPassableMin', 0, 20000], ['condMauvaisPct', 0, 80], ['condMauvaisMin', 0, 50000], ['luxMarginMin', 0, 100000], ['pickupFee', 0, 5000], ['tires2Lt12', 0, 10000], ['tires2_1to3', 0, 10000], ['tires2Old', 0, 10000], ['weeklyMaxUp', 0, 20000], ['weeklyMaxDown', 0, 50000], ['weeklyMinComps', 1, 15], ['weeklyFullSearchDays', 7, 120]];
 
 const num = (v, d, lo, hi) => { if (v === undefined || v === null || String(v).trim() === '') return d; const n = Number(String(v ?? '').replace(/[^\d.]/g, '')); return Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n) : d; };
 const words = (a) => (Array.isArray(a) ? a : String(a || '').split(',')).map((s) => String(s).trim().toLowerCase()).filter(Boolean).slice(0, 80);
@@ -61,6 +63,7 @@ export function sanitize(s = {}) {
     luxury: s.luxury === undefined ? D.luxury : words(s.luxury),
     luxMarginMakes: s.luxMarginMakes === undefined ? D.luxMarginMakes : words(s.luxMarginMakes),
     compsModel: ['sonnet', 'opus'].includes(s.compsModel) ? s.compsModel : D.compsModel,
+    weeklyMode: ['off', 'shadow', 'live'].includes(s.weeklyMode) ? s.weeklyMode : D.weeklyMode,
     pickupsToJulia: s.pickupsToJulia === undefined ? D.pickupsToJulia : !!s.pickupsToJulia,
     requireKnownTrim: s.requireKnownTrim === undefined ? D.requireKnownTrim : !!s.requireKnownTrim,
     comfort: {},

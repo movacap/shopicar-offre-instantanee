@@ -214,3 +214,26 @@ export async function getMarket({ vin, vehicle = {}, km }) {
 export const ADMIN_HASH = 'e0ac910f1d6830f6ffd95ad74b286386e4b12f6c4f63fabd4d61fbfdb1e7f6d4';
 export const adminKeyOk = (k) => !!k && createHash('sha256').update(String(k)).digest('hex') === ADMIN_HASH;
 export const isAdmin = (req) => adminKeyOk(req.headers['x-admin-key']) || adminKeyOk(readCookie(req, AK_COOKIE));
+
+/** Offres dynamiques (déc. 2026) : comparables pour l'actualisation hebdomadaire, au moindre coût.
+ *  1) Les annonces déjà trouvées pour ce véhicule (même NIV-modèle, même tranche de km) sont revérifiées sans AI (encore en ligne? vendues?).
+ *  2) Nouvelle recherche AI seulement si les annonces ont plus de maxAgeDays jours ou s'il en reste moins de minLive en ligne.
+ *  Une recherche faite pour un véhicule sert à tous les véhicules du même modèle (cache partagé). */
+export async function getMarketWeekly({ vin, vehicle = {}, km, maxAgeDays = 28, minLive = 4 }) {
+  const sq = squishVin(vin);
+  const kmN = Math.max(0, Math.round(+String(km ?? '').replace(/[^\d]/g, '') || 0));
+  const cacheKey = sq ? `market/v5/${sq}-${Math.floor(kmN / 50000)}.json` : null;
+  const label = [vehicle.year, vehicle.make, vehicle.model, vehicle.trim].filter(Boolean).join(' ');
+  if (cacheKey && process.env.BLOB_READ_WRITE_TOKEN) {
+    const hit = await readCache(cacheKey);
+    if (hit && Array.isArray(hit.comps) && String(hit.vehicle || '').toLowerCase() === label.toLowerCase() && Date.now() - hit.fetchedAt < maxAgeDays * 864e5) {
+      const live = await keepLiveComps(hit.comps);
+      if (live.comps.length >= minLive) {
+        console.log('[market] hebdo sans AI', { cacheKey, avant: hit.comps.length, encore: live.comps.length });
+        return { ...hit, comps: live.comps, cached: true, refresh: 'verification', retiredThisWeek: hit.comps.length - live.comps.length };
+      }
+    }
+  }
+  const m = await getMarket({ vin, vehicle, km: kmN });
+  return { ...m, refresh: m.cached ? 'cache' : 'recherche_ai' };
+}
