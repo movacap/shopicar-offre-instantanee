@@ -846,7 +846,7 @@ async function syncGarage(show){ const pv=PV.get(); if(!pv||!pv.token||syncing) 
       else if(local.fromAccount || !Object.keys(local.slots||{}).length){ // liens des photos rafraîchis
         local.slots=Object.assign({}, local.slots, imgs.slots); if(imgs.dmg.length) local.dmg=imgs.dmg; syncPhotos(local); await Store.save(local, true); } }
     if(show && added) toast(`${added} auto${added>1?'s':''} ajoutée${added>1?'s':''} à votre garage.`);
-    if(['garage','home'].includes(S.screen)) rerender();
+    if(['garage','home'].includes(S.screen)) rerender(); openPending();
   }catch(e){ if(/non_connecte/.test(e.message)){ try{ localStorage.removeItem('sc_phone_ok'); }catch(_){} if(S.screen==='garage') rerender(); } }
   syncing=false; }
 async function logout(){ // vide tout le garage de cet appareil (autos, photos, brouillon); les dossiers restent dans le compte
@@ -2388,7 +2388,7 @@ document.addEventListener('click', async e=>{
       if(!email.trim()&&!phone.trim()){ toast('Entrez un courriel ou un cellulaire.'); return; } AU.msg=''; loadAdminUsers({action:'admins-add', name, email, phone}); }
   else if(a==='weekly-run'){ if(!IS_ADMIN) return; SET.weekly='Actualisation en cours… (jusqu\'à 4 minutes)'; rerender();
     try{ const r=await fetch(BASE+'/api/weekly'); const j=await r.json().catch(()=>({error:'HTTP '+r.status}));
-      SET.weekly=j.error?('Erreur : '+j.error):`Mode ${j.mode} · ${j.processed}/${j.due} véhicule(s) traité(s) · ${j.ai_searches||0} recherche(s) AI · ${j.review||0} en révision · ${Math.round((j.ms||0)/1000)} s\n`+(j.items||[]).map(x=>x.error?`✗ ${x.car} : ${x.error}`:`${x.review?'⚠️':'✓'} ${x.vehicle} : ${money(x.prev||0)} → ${money(x.amount||0)}${x.reason?` (${x.reason})`:''} · ${x.refresh||''}`).join('\n'); }
+      SET.weekly=j.error?('Erreur : '+j.error):`Mode ${j.mode} · ${j.processed}/${j.due} véhicule(s) traité(s) · ${j.ai_searches||0} recherche(s) AI · ${j.review||0} en révision · ${j.sms_sent||0} texto(s) · ${Math.round((j.ms||0)/1000)} s\n`+(j.items||[]).map(x=>x.error?`✗ ${x.car} : ${x.error}`:`${x.review?'⚠️':'✓'} ${x.vehicle} : ${money(x.prev||0)} → ${money(x.amount||0)}${x.reason?` (${x.reason})`:''} · ${x.refresh||''}${x.shadow?' · fantôme':x.sms?(x.sms.sent?' · 📱 texto envoyé':` · ✗ texto non envoyé (${({not_found:'lead introuvable dans desk',opted_out:'STOP',accepted:'offre acceptée',desk_offer:'offre officielle desk',already:'déjà envoyé cette semaine',send_failed:'échec de l\'envoi',no_360:'fiche 360 introuvable',no_token:'pas de fiche 360'})[x.sms.reason]||x.sms.reason})`):''}`).join('\n'); }
     catch(e){ SET.weekly='Erreur : '+e.message; } rerender(); }
   else if(a==='oh-per'){ OH_PER=el.dataset.v; OH_TIP=''; rerender(); }
   else if(a==='oh-pt'){ OH_TIP=el.dataset.tip||''; const t=$('.oh-tip'); if(t) t.textContent=OH_TIP; }
@@ -3059,6 +3059,9 @@ async function loadGarage(){ const list=await Store.list(); S.cars=list; S.loade
 /* comptes à rebours */
 setInterval(()=>{ document.querySelectorAll('[data-cd]').forEach(el=>{ el.textContent=timeLeft(+el.dataset.cd-Date.now()); }); }, 30000);
 
+/* Lien des textos hebdomadaires (?v=<dossier>) : ouvre la fiche de ce véhicule (après la connexion si l'appareil n'est pas connecté) */
+let PEND_CAR=(()=>{ try{ const v=new URLSearchParams(location.search).get('v'); if(v&&/^[a-z0-9]{6,24}$/.test(v)){ const u=new URL(location.href); u.searchParams.delete('v'); history.replaceState(null,'',u.pathname+u.search); return v; } }catch(e){} return null; })();
+function openPending(){ if(!PEND_CAR||!['garage','home'].includes(S.screen)) return; const c=S.cars.find(x=>x.id===PEND_CAR); if(!c) return; PEND_CAR=null; S.current=c; go(screenFor(c)); }
 /* Lien du texto (?o=<jeton>) : ouvre le dossier, même sur un autre appareil (reconstruit depuis 360inspek) */
 async function openFromLink(){ const tok=new URLSearchParams(location.search).get('o'); if(!tok||!/^[0-9a-f]{36}$/.test(tok)) return;
   try{ history.replaceState(null,'',location.pathname); }catch(e){}
@@ -3072,7 +3075,7 @@ async function openFromLink(){ const tok=new URLSearchParams(location.search).ge
 applyLang(); if(PARTNER){ S.draft=newDraft(); S.wiz=true; S.wi=-1; S.step=0; S.screen='wiz'; loadPartner(); } else { const sec=sectionFromPath();
     // Par défaut : Mon garage (…/mon-garage, …/my-garage). Arrivée par un QR ou une campagne sur …/garage/ : directement l'écran du NIV.
     const fromAd=/[?&](qr|utm_source)=/.test(location.search);
-    if(sec==='vin' || (!sec && fromAd)){ S.draft=newDraft(); S.step=0; S.screen='vin'; } else S.screen='garage'; } render(); loadGarage(); initAdmin(); loadPickupFee(); openFromLink();
+    if(sec==='vin' || (!sec && fromAd)){ S.draft=newDraft(); S.step=0; S.screen='vin'; } else S.screen='garage'; } render(); loadGarage().then(openPending); initAdmin(); loadPickupFee(); openFromLink();
 </script>
 </body>
 </html>
