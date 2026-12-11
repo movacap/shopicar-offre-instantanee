@@ -149,6 +149,16 @@ export async function keepLiveComps(comps) {
   return { comps: kept.slice(0, 15), retirees: comps.length - kept.length };
 }
 
+// Déc. 2026 : sans NIV (véhicule entré à la main), clé par année-marque-modèle-version : sinon chaque calcul relançait une recherche AI
+// et donnait un autre prix (ex. 42 225 $ montré au client, 38 625 $ envoyé à desk 40 s plus tard).
+const slug = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+function marketKey(sq, vehicle, kmN) {
+  const band = Math.floor(kmN / 50000);
+  if (sq) return `market/v5/${sq}-${band}.json`;
+  const v = [vehicle.year, vehicle.make, vehicle.model, vehicle.trim].map(slug).filter(Boolean).join('_');
+  return vehicle.year && vehicle.make && vehicle.model ? `market/v5/nv_${v}-${band}.json` : null;
+}
+
 /** Comparables (cache 3 jours ou recherche). Lève une erreur avec .status en cas d'échec. */
 export async function getMarket({ vin, vehicle = {}, km }) {
   const key = (process.env.ANTHROPIC_API_KEY || '').trim();
@@ -158,7 +168,7 @@ export async function getMarket({ vin, vehicle = {}, km }) {
   if (!vehicle.year || !vehicle.make || !vehicle.model) { const e = new Error('année, marque et modèle requis'); e.status = 400; throw e; }
   // v5 (déc. 2026) : plus de comparables (pages de résultats suivies, versions voisines); les anciennes entrées ne sont plus réutilisées
   // v2 : la version exacte (éditions spéciales) est identifiée par le NIV; les anciennes entrées ne sont plus réutilisées
-  const cacheKey = sq ? `market/v5/${sq}-${Math.floor(kmN / 50000)}.json` : null;
+  const cacheKey = marketKey(sq, vehicle, kmN);
   const label = [vehicle.year, vehicle.make, vehicle.model, vehicle.trim].filter(Boolean).join(' ');
   const t0 = Date.now();
   let modelKey = 'sonnet';
@@ -222,7 +232,7 @@ export const isAdmin = (req) => adminKeyOk(req.headers['x-admin-key']) || adminK
 export async function getMarketWeekly({ vin, vehicle = {}, km, maxAgeDays = 28, minLive = 4 }) {
   const sq = squishVin(vin);
   const kmN = Math.max(0, Math.round(+String(km ?? '').replace(/[^\d]/g, '') || 0));
-  const cacheKey = sq ? `market/v5/${sq}-${Math.floor(kmN / 50000)}.json` : null;
+  const cacheKey = marketKey(sq, vehicle, kmN);
   const label = [vehicle.year, vehicle.make, vehicle.model, vehicle.trim].filter(Boolean).join(' ');
   if (cacheKey && process.env.BLOB_READ_WRITE_TOKEN) {
     const hit = await readCache(cacheKey);
