@@ -1097,6 +1097,7 @@ function vQuiz(){ const st=S.step, a=S.draft.answers; const noRun=a.roulable==='
       <div class="row"><button class="btn sec" data-act="julia">Discuter avec Julia</button><button class="btn sec" data-act="home">Retour à l'accueil</button></div></div>`:''}
     ${S.error?`<div class="err">${esc(S.error)}</div>`:''}
     ${noRun?'':`<button class="btn pri" id="quizNext" data-act="quiz-next" ${ok?'':'disabled'}>${st===STEPS.length-1?'Calculer mon offre':'Continuer'}</button>`}
+    ${!noRun&&st===STEPS.length-1?'<p class="small muted" style="margin:6px 0 0;text-align:center">En soumettant votre demande, vous acceptez de recevoir par texto votre offre Shopicar et ses mises à jour hebdomadaires. Répondez STOP en tout temps pour arrêter.</p>':''}
   </div>`; }
 
 const LOAD_STEPS=['Julia analyse votre véhicule…','Analyse des véhicules comparables…','Vérification des tendances du marché…','Ajustement selon le kilométrage et l\'état…','Finalisation de votre offre initiale…'];
@@ -2996,7 +2997,7 @@ function vWiz(){ const q=wizQ(); if(!q) return ''; const n = S.wi<0 ? 1 : 4+S.wi
   return `${topbar('', S.wi<0?null:'wiz-back')}<div class="wrap wiz">${S.wi<0?'':wizBar(n)}
     <h1 class="wiz-h">${esc(q.label)}</h1>${q.hint?`<p class="wiz-sub">${esc(q.hint)}</p>`:''}
     <div class="card">${qHTML(Object.assign({}, q, {hint:''}), S.draft.answers)}</div>${S.error?`<div class="err">${esc(S.error)}</div>`:''}
-    <button class="btn pri big" id="quizNext" data-act="wiz-next" ${wizOk()?'':'disabled'}>Continuer</button></div>`; }
+    <button class="btn pri big" id="quizNext" data-act="wiz-next" ${wizOk()?'':'disabled'}>Continuer</button>${S.wi===wizQs().length-1?'<p class="small muted" style="margin:6px 0 0;text-align:center">En soumettant votre demande, vous acceptez de recevoir par texto votre offre Shopicar et ses mises à jour hebdomadaires. Répondez STOP en tout temps pour arrêter.</p>':''}</div>`; }
 function wizStart(){ S.draft=newDraft(); S.wiz=true; S.wi=-1; S.step=0; go('wiz'); }
 function wizNext(){ const q=wizQ(); if(!q || !answered(q,S.draft.answers)) return;
   if(S.wi<0){ const cell=S.draft.answers.cell; if(phoneOk(cell)){ S.wiz=false; go('vin'); } else { OTP={ mode:'wiz', phone:phoneE164(cell), busy:false, sending:true, err:'', info:'', code:'' }; renderOtp(); otpSend(false); } return; }
