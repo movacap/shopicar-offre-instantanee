@@ -103,6 +103,7 @@ a.btn,a.btn:visited{text-decoration:none}
 .stp-prog{height:6px;border-radius:9px;background:#ebebeb;overflow:hidden;margin-top:10px}.stp-prog i{display:block;height:100%;background:var(--acc);transition:width .4s}
 .doc{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid #ececec;border-radius:14px}
 .doc.ok{background:#f7fbff;border-color:#cfe3fb}
+.doc.doc-bad{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
 .doc-i{flex:0 0 36px;height:36px;border-radius:10px;background:#f2f2f2;display:grid;place-items:center;font-size:17px}
 .doc.ok .doc-i{background:var(--acc);color:#fff;font-weight:700;font-size:15px}
 .doc b{font-size:14.5px;display:block}
@@ -856,20 +857,20 @@ function renderOtp(){ const busy=OTP.busy||OTP.sending;
       <p style="margin:0">${OTP.sending?'Envoi du code par texto…':`Nous vous avons texté un code à 6 chiffres au <b class="num">${esc(fmtCell(OTP.phone))}</b>.`}</p>
       <input id="otpIn" class="inp num" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" value="${esc(OTP.code)}" style="font-size:28px;letter-spacing:.4em;text-align:center">
       ${OTP.err?`<p class="small" style="margin:0;color:var(--bad)">${esc(OTP.err)}</p>`:OTP.info?`<p class="small" style="margin:0;color:var(--ok)">${esc(OTP.info)}</p>`:''}
-      <button class="btn pri big" data-act="otp-check" ${busy||OTP.code.length!==6?'disabled':''}>${OTP.busy?'<span class="spin"></span> Vérification…':OTP.mode==='login'?'Me connecter':'Confirmer et voir mon offre'}</button>
+      <button class="btn pri big" data-act="otp-check" ${OTP.busy?'disabled':''}>${OTP.busy?'<span class="spin"></span> Vérification…':OTP.mode==='login'?'Me connecter':'Confirmer et voir mon offre'}</button>
       <div class="row"><button class="btn sec" data-act="otp-resend" ${busy?'disabled':''}>Renvoyer le code</button><button class="btn sec" data-act="otp-edit">Modifier mon numéro</button></div>
       <p class="muted small" style="margin:0">Nous confirmons votre numéro pour vous envoyer votre offre et protéger votre dossier. Aucun texto publicitaire.</p>
     </div></div></div>`;
   const inp=$('#otpIn'); if(!inp) return;
   inp.addEventListener('input',()=>{ OTP.code=inp.value.replace(/\D/g,'').slice(0,6); if(inp.value!==OTP.code) inp.value=OTP.code; OTP.err='';
-    const b=$('[data-act="otp-check"]'); if(b) b.disabled=OTP.busy||OTP.sending||OTP.code.length!==6; if(OTP.code.length===6 && !OTP.busy) otpCheck(); });
+    if(OTP.code.length===6 && !OTP.busy) otpCheck(); });
   if(!OTP.sending) setTimeout(()=>inp.focus(),60); }
 async function otpSend(resend){ OTP.sending=true; OTP.err=''; OTP.info=''; renderOtp();
   try{ const {ok,j}=await verifyApi({action:'send', phone:OTP.phone, lang:EN()?'en':'fr'}); OTP.sending=false;
     if(ok){ OTP.info=resend?'Nouveau code envoyé.':''; if(OTP.mode!=='login') fnl('code_envoye'); } else OTP.err=OTP_ERR[j.error]||'Envoi impossible pour l\'instant. Réessayez.'; }
   catch(e){ OTP.sending=false; OTP.err='Envoi impossible pour l\'instant. Réessayez.'; }
   if($('#otpIn')) renderOtp(); }
-async function otpCheck(){ if(OTP.busy||OTP.code.length!==6) return; OTP.busy=true; OTP.err=''; renderOtp();
+async function otpCheck(){ if(OTP.busy) return; if(OTP.code.length!==6){ OTP.err='Entrez les 6 chiffres du code reçu par texto.'; renderOtp(); return; } OTP.busy=true; OTP.err=''; renderOtp();
   try{ const {ok,j}=await verifyApi({action:'check', phone:OTP.phone, code:OTP.code}); OTP.busy=false;
     if(ok&&j.token){ PV.set({phone:OTP.phone, token:j.token, at:Date.now()}); $('#modal').innerHTML=''; if(OTP.mode!=='login') fnl('cell_confirme'); setTimeout(initAdmin,300);
       if(OTP.mode==='login'){ toast('Connecté. Votre garage est à jour.'); go('garage'); syncGarage(true); }
@@ -1680,10 +1681,10 @@ function docsNeed(c){ const fin=c.answers.finance!=='Payée au complet';
 const docBlob = (c,k) => { const B=BLOBS[c.id]; return B&&!Array.isArray(B)&&B.docs&&B.docs[k]; };
 const docHas = (c,k,strict) => !!(c.docs||{})[k] && (!strict || DEMO_OFFERS || !!c.prepSentAt || !!docBlob(c,k));
 const docsOk = (c,strict) => docsNeed(c).every(n=>docHas(c,n[0],strict));
-function docsHTML(c, strict){ const docs=c.docs||{};
-  return docsNeed(c).map(n=>{ const ok=docHas(c,n[0],strict); return `<div class="doc ${ok?'ok':''}"><span class="doc-i">${ok?'✓':'📄'}</span><div style="flex:1;min-width:0"><b>${n[1]}</b><div class="small ${ok?'':'muted'}" style="${ok?'color:var(--ok)':''};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${ok?'Reçu · '+esc(docs[n[0]]):n[2]}</div></div>
+function docsHTML(c, strict){ const docs=c.docs||{}; const showE=S.docErr===c.id;
+  return docsNeed(c).map(n=>{ const ok=docHas(c,n[0],strict); const bad=showE&&!ok; return `${bad?'<div>':''}<div class="doc ${ok?'ok':''}${bad?' doc-bad':''}"><span class="doc-i">${ok?'✓':'📄'}</span><div style="flex:1;min-width:0"><b>${n[1]}</b><div class="small ${ok?'':'muted'}" style="${ok?'color:var(--ok)':''};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${ok?'Reçu · '+esc(docs[n[0]]):n[2]}</div></div>
         <label class="btn ${ok?'sec':'blk'} doc-b" for="doc_${n[0]}">${ok?'Changer':'Ajouter'}</label>
-        <input type="file" id="doc_${n[0]}" class="file-hidden" accept="image/*,application/pdf" data-doc="${n[0]}"></div>`; }).join(''); }
+        <input type="file" id="doc_${n[0]}" class="file-hidden" accept="image/*,application/pdf" data-doc="${n[0]}"></div>${bad?'<p class="q-err" style="margin-top:6px">Ajoutez ce document.</p></div>':''}`; }).join(''); }
 const todayIso = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 function pickupOk(c){ const pk=c.pickup||{}; const isDrop=pk.lieu===PK_DROP; const dr=isDrop?dropState(c):null;
   const wd=pk.date?new Date(pk.date+'T12:00:00').getDay():0; // un samedi ou un dimanche choisi avant ne compte plus
@@ -1692,15 +1693,26 @@ function pickupFormHTML(c){ const pk=c.pickup||{}; const isDrop=pk.lieu===PK_DRO
   const days=[]; for(let i=1;days.length<15;i++){ const d=new Date(Date.now()+i*86400000); if(d.getDay()===0||d.getDay()===6) continue; days.push(d); } // ni samedi ni dimanche
   const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   const dayLbl=d=>{ const w=d.toLocaleDateString(LOC(),{weekday:'short'}).replace('.',''); return `<small>${w}</small><b>${d.getDate()}</b><small>${d.toLocaleDateString(LOC(),{month:'short'}).replace('.','')}</small>`; };
-  const sec=(t,body)=>`<div class="stp-q"><span class="ql">${t}</span>${body}</div>`;
+  const E=S.pkErr===c.id ? pickupMiss(c) : {};
+  const sec=(t,body,er)=>`<div class="stp-q"><span class="ql">${t}</span>${body}${er?`<p class="q-err" style="margin-top:8px">${esc(er)}</p>`:''}</div>`;
   return `${sec('Où?',`<div class="chips">${[['À mon adresse','On vient chez moi'],[PK_DROP,'Je dépose mon auto chez un agent']].map(([o,l])=>`<button class="chip ${pk.lieu===o?'on':''}" data-act="pk" data-k="lieu" data-v="${esc(o)}">${l}</button>`).join('')}</div>
       ${pk.lieu===PK_HOME?`<p class="small muted" style="margin:8px 0 0">${feeTxt(pkFee(c))}.</p>`:''}
       ${pk.lieu==='À mon adresse'?`<div class="adr-wrap"><input id="pkadr" class="inp" style="margin-top:10px" data-pk="adresse" data-places="1" autocomplete="off" value="${esc(pk.adresse||'')}" placeholder="Numéro, rue, ville"><div class="adr-list" id="pkadrList" role="listbox" hidden></div></div>`:''}
-      ${isDrop?dropPickerHTML(c,dr):''}`)}
+      ${isDrop?dropPickerHTML(c,dr):''}`, E.lieu)}
       ${sec('Quel jour?',`<div class="days">${days.map(d=>`<button class="day ${pk.date===iso(d)?'on':''}" data-act="pk" data-k="date" data-v="${iso(d)}">${dayLbl(d)}</button>`).join('')}</div>
       <div class="field" style="margin-top:10px"><label for="pkother" class="small">Autre date</label><input id="pkother" type="date" class="inp ${pk.date&&!days.some(d=>iso(d)===pk.date)?'on':''}" data-pk="date" min="${iso(days[0])}" max="${iso(new Date(Date.now()+60*86400000))}" value="${pk.date&&!days.some(d=>iso(d)===pk.date)?pk.date:''}">
-      ${pk.date&&[0,6].includes(new Date(pk.date+'T12:00:00').getDay())?`<div class="small" style="color:var(--bad)">Choisissez un jour de semaine (lundi au vendredi).</div>`:''}</div>`)}
-      ${sec('À quelle heure?',`<div class="chips">${['8 h à 12 h','12 h à 16 h','16 h à 20 h'].map(o=>`<button class="chip ${pk.slot===o?'on':''}" data-act="pk" data-k="slot" data-v="${o}">${o}</button>`).join('')}</div>`)}`; }
+      ${pk.date&&[0,6].includes(new Date(pk.date+'T12:00:00').getDay())?`<div class="small" style="color:var(--bad)">Choisissez un jour de semaine (lundi au vendredi).</div>`:''}</div>`, E.date)}
+      ${sec('À quelle heure?',`<div class="chips">${['8 h à 12 h','12 h à 16 h','16 h à 20 h'].map(o=>`<button class="chip ${pk.slot===o?'on':''}" data-act="pk" data-k="slot" data-v="${o}">${o}</button>`).join('')}</div>`, E.slot)}`; }
+/* Ce qui manque au rendez-vous, par section (boutons toujours cliquables, déc. 2026) */
+function pickupMiss(c){ const pk=c.pickup||{}, E={}; const isDrop=pk.lieu===PK_DROP; const dr=isDrop?dropState(c):null;
+  if(!pk.lieu) E.lieu='Choisissez où : chez vous ou chez un agent.';
+  else if(pk.lieu==='À mon adresse' && (pk.adresse||'').trim().length<=5) E.lieu='Entrez votre adresse.';
+  else if(isDrop && dr && !dr.loading && dr.agents.length && !pk.agent) E.lieu='Choisissez un point de dépôt.';
+  const wd=pk.date?new Date(pk.date+'T12:00:00').getDay():0;
+  if(!pk.date || wd===0 || wd===6) E.date='Choisissez un jour (lundi au vendredi).';
+  if(!pk.slot) E.slot='Choisissez une heure.';
+  return E; }
+function showNeed(){ rerender(); setTimeout(()=>{ const e=document.querySelector('.q-err:not([hidden])'); if(e) e.scrollIntoView({behavior:'smooth',block:'center'}); },30); }
 function pickupLabel(c){ const pk=c.pickup||{}; const w=pickupWhen(c); if(!w) return ''; return `${w.label}, ${pk.slot} · ${pk.lieu===PK_DROP?'dépôt chez ':''}${pickupWhere(c)}`; }
 function pickupApi(c){ const pk=c.pickup||{};
   const ag=pk.agent&&!pk.agent.demo?pk.agent:null; const drop=pk.lieu!=='À mon adresse';
@@ -1745,7 +1757,7 @@ function vPrep(){ const c=S.current; if(!c) return vGarage();
     ${photoSlotsHTML(c, head(2,p1,'Vos photos (facultatif)','Ajoutez des photos de votre auto si vous le souhaitez : elles accélèrent la validation.').replace(/<span class="stp-s[^>]*>[^<]*<\/span>/,p1?'<span class="stp-s ok">Complété</span>':'<span class="stp-s">Facultatif</span>'))}
     ${c.prepSentAt?`<div class="card stp">${head(3,false,'Validation du dossier','Nous vérifions que vos photos et vos documents sont conformes, puis nous vous confirmons votre offre ferme.').replace(/<span class="stp-s[^>]*>[^<]*<\/span>/,'')}
       ${validationListHTML(c)}</div>`:''}
-    <button class="btn pri big" data-act="prep-send" ${p2&&p3?'':'disabled'}>Envoyer le dossier</button>
+    <button class="btn pri big" data-act="prep-send">Envoyer le dossier</button>
     ${!p2?`<p class="muted small" style="text-align:center;margin:-4px 0 0">Il ne vous reste que vos documents.</p>`:''}
     <div class="row"><button class="btn sec" data-act="conseiller">Parler à un conseiller</button><button class="btn sec" data-act="julia">Discuter avec Julia</button></div>
     ${locked?'':`<button class="btn ghost" data-act="prep-back">Revenir à mon offre initiale</button>`}
@@ -1769,7 +1781,7 @@ function vPrepRdv(c, locked, bon){ const edit=S.rdvEdit===c.id; const ok=pickupO
     <div><h2 style="font-size:22px">${edit?'Modifier votre rendez-vous':'Choisissez votre rendez-vous'}</h2>
       <p class="muted" style="margin:6px 0 0">Choisissez où et quand nous récupérons votre voiture.${edit?'':' Ensuite, il ne restera que vos photos et vos documents.'}</p></div>
     <div class="card stp" id="pkAsk">${pickupFormHTML(c)}</div>
-    <button class="btn pri big" data-act="prep-rdv-ok" ${ok?'':'disabled'}>Confirmer mon rendez-vous</button>
+    <button class="btn pri big" data-act="prep-rdv-ok">Confirmer mon rendez-vous</button>
     ${edit?'':`<div class="row"><button class="btn sec" data-act="conseiller">Parler à un conseiller</button><button class="btn sec" data-act="julia">Discuter avec Julia</button></div>`}
     ${!edit&&locked?cancelBoxHTML(c):''}
   </div>`; }
@@ -1789,7 +1801,7 @@ function vAccept(){ const c=S.current; const pk=c.pickup||{}; const fin=c.answer
       <div><h2 style="font-size:22px">${edit?'Modifier votre rendez-vous':'Choisissez votre rendez-vous'}</h2>
         <p class="muted" style="margin:6px 0 0">Choisissez où et quand nous récupérons votre voiture.${edit?'':' Ensuite, il ne restera que vos documents.'}</p></div>
       <div class="card stp" id="pkAsk">${pickupFormHTML(c)}</div>
-      <button class="btn pri big" data-act="accept-rdv-ok" ${pkOk?'':'disabled'}>Confirmer mon rendez-vous</button>
+      <button class="btn pri big" data-act="accept-rdv-ok">Confirmer mon rendez-vous</button>
       ${edit?'':`<div class="row"><button class="btn sec" data-act="conseiller">Parler à un conseiller</button><button class="btn sec" data-act="julia">Discuter avec Julia</button></div>`}
     </div>`; }
   const head=(n,ok,t,sub)=>`<div class="stp-h"><span class="stp-n ${ok?'ok':''}">${ok?'✓':n}</span><div style="flex:1"><h2>${t}</h2><p class="small muted" style="margin:2px 0 0">${sub}</p></div><span class="stp-s ${ok?'ok':''}">${ok?'Complété':'À faire'}</span></div>`;
@@ -1811,7 +1823,7 @@ function vAccept(){ const c=S.current; const pk=c.pickup||{}; const fin=c.answer
       <div class="pay"><div><b>1</b><span>${isDrop?'Vous déposez votre auto à l\'heure choisie':'On arrive à l\'heure choisie'}</span></div><div><b>2</b><span>Inspection rapide de 15 à 20 minutes</span></div><div><b>3</b><span>Virement de ${money(amt-pkFee(c))}${fin?' (moins le solde du prêt)':''} le jour même</span></div></div>
       ${pkFee(c)?`<p class="small muted" style="margin:8px 0 0">Offre de ${money(amt)} moins ${money(pkFee(c))} de frais de cueillette à domicile.</p>`:''}
     </div>
-    <button class="btn pri big" data-act="confirm-pickup" ${dOk&&pkOk?'':'disabled'}>${c.status==='planifiee'?'Mettre à jour mon dossier':'Envoyer mon dossier'}</button>
+    <button class="btn pri big" data-act="confirm-pickup">${c.status==='planifiee'?'Mettre à jour mon dossier':'Envoyer mon dossier'}</button>
     ${!dOk?`<p class="muted small" style="text-align:center;margin:-4px 0 0">Il ne vous reste que vos documents.</p>`:''}
     <div class="row"><button class="btn sec" data-act="conseiller">Parler à un conseiller</button><button class="btn sec" data-act="julia">Discuter avec Julia</button></div>
   </div>`; }
@@ -2542,7 +2554,7 @@ function bindInputs(){
   document.querySelectorAll('[data-qi]').forEach(el=>el.addEventListener('input',()=>{ S.draft.answers[el.dataset.qi]=el.value; if(el.dataset.qi==='nom') S.draft.answers.prenom=el.value.trim().split(/\s+/)[0]||''; if(S.showErr){ const q=qById(el.dataset.qi), w=el.closest('.q'); if(q&&w){ const er=qErr(q,S.draft.answers); w.classList.toggle('q-bad',!!er); const p=w.querySelector('.q-err'); if(p){ p.textContent=er; p.hidden=!er; } } } }));
   document.querySelectorAll('[data-dp]').forEach(el=>el.addEventListener(el.type==='checkbox'?'change':'input',()=>{ const [i,k]=el.dataset.dp.split(':'); const it=DP.items[+i]; if(!it) return; it[k]= el.type==='checkbox'?el.checked:el.value; DP.dirty=true; DP.msg='';
     if(el.type==='checkbox'||k==='adresse'){ const card=el.closest('.dp-card'); if(card){ const on=it.active; card.querySelector('.dp-st').outerHTML=dpStatus(it); card.classList.toggle('off',!on); } } }));
-  document.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener('input',()=>{ S.current.pickup=S.current.pickup||{}; S.current.pickup[el.dataset.pk]=el.value; Store.save(S.current); if(el.type==='date') rerender(); const ok=$('[data-act="prep-rdv-ok"]'); if(ok) ok.disabled=!pickupOk(S.current); }));
+  document.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener('input',()=>{ S.current.pickup=S.current.pickup||{}; S.current.pickup[el.dataset.pk]=el.value; Store.save(S.current); if(el.type==='date') rerender(); else if(S.pkErr===S.current.id && el.dataset.pk==='adresse'){ const p=el.closest('.stp-q')&&el.closest('.stp-q').querySelector('.q-err'); if(p) p.hidden=(el.value||'').trim().length>5; } }));
   document.querySelectorAll('[data-places]').forEach(bindPlaces);
   document.querySelectorAll('[data-pk="adresse"]').forEach(el=>el.addEventListener('change',()=>setTimeout(()=>{ if(document.activeElement!==el) rerender(); },250))); // délai : le clic qui a fait perdre le focus doit d'abord aboutir
   document.querySelectorAll('[data-doc]').forEach(el=>el.addEventListener('change',async()=>{ const f=el.files[0]; if(!f) return; const c=S.current; const k=el.dataset.doc;
@@ -2613,7 +2625,7 @@ document.addEventListener('click', async e=>{
   else if(a==='dmg-undo'){ const c=S.current; c.noDmg=false; delete c.answers.confirmation_dommages; Store.save(c); rerender(); }
   else if(a==='initial-ok'){ const c=S.current; if(Date.now()>c.expiresAt){ toast('Cette offre est expirée.'); return; }
       if(fastBonusLive(c)){ c.initialBonus=BONUS_24H; } c.initialAcceptedAt=Date.now(); confNo(c); c.prep=true; delete c.prepRdvAt; await Store.save(c); fnl('offre_acceptee', c); go('prep'); scrollTo(0,0); sendInitialAccept(c); }
-  else if(a==='prep-rdv-ok'){ const c=S.current; if(!pickupOk(c)){ toast('Choisissez le lieu, le jour et l\'heure.'); return; }
+  else if(a==='prep-rdv-ok'){ const c=S.current; if(!pickupOk(c)){ S.pkErr=c.id; showNeed(); return; } S.pkErr=null;
       const first=!c.prepRdvAt; c.prepRdvAt=Date.now(); S.rdvEdit=null; fnl('rdv_pris', c); if(first) S.celebrate=c.id; else toast('Rendez-vous modifié.'); await Store.save(c); rerender(); scrollTo(0,0); }
   else if(a==='cancel-ask'){ S.cancelWhy=''; S.cancelNote=''; openCancelModal(); }
   else if(a==='cancel-why'){ S.cancelWhy=S.cancelWhy===el.dataset.v?'':el.dataset.v; openCancelModal(); }
@@ -2660,7 +2672,7 @@ document.addEventListener('click', async e=>{
   else if(a==='ca-show'){ CA.show=el.dataset.v; rerender(); }
   else if(a==='ca-decide'){ if(!IS_ADMIN) return; decideCancel(el.dataset.id, el.dataset.v); }
   else if(a==='ca-go'){ if(!IS_ADMIN) return; decideCancelGo(el.dataset.id, el.dataset.v, el); }
-  else if(a==='accept-rdv-ok'){ const c=S.current; if(!pickupOk(c)){ toast('Choisissez le lieu, le jour et l\'heure.'); return; }
+  else if(a==='accept-rdv-ok'){ const c=S.current; if(!pickupOk(c)){ S.pkErr=c.id; showNeed(); return; } S.pkErr=null;
       const first=!c.acceptRdvAt && c.status!=='planifiee'; c.acceptRdvAt=Date.now(); S.rdvEdit=null; if(first) S.celebrate=c.id; else toast('Rendez-vous modifié.'); await Store.save(c);
       sendAcceptDossier(c, false); // l'acceptation et le rendez-vous partent au desk tout de suite
       rerender(); scrollTo(0,0); }
@@ -2684,7 +2696,7 @@ document.addEventListener('click', async e=>{
   else if(a==='est-change'){ const c=S.current; c.estFb=null; c.estAsk=false; await Store.save(c); rerender(); }
   else if(a==='refuse-undo'){ const c=S.current; c.refused=false; delete c.refusedAt; c.status='estimation'; await Store.save(c); rerender(); }
   else if(a==='prep-back'){ const c=S.current; if(c.initialAcceptedAt){ go('garage'); return; } c.prep=false; await Store.save(c); go('estimate'); }
-  else if(a==='prep-send'){ const c=S.current; if(!(docsOk(c,true)&&pickupOk(c))){ toast('Complétez vos documents et votre rendez-vous avant d\'envoyer votre dossier.'); return; } startSearch(c, 'initial'); }
+  else if(a==='prep-send'){ const c=S.current; if(!(docsOk(c,true)&&pickupOk(c))){ if(!docsOk(c,true)) S.docErr=c.id; if(!pickupOk(c)) toast('Votre rendez-vous est à préciser : touchez « Modifier ».'); showNeed(); return; } S.docErr=null; startSearch(c, 'initial'); }
   else if(a==='want-more'){ openMoreModal(); }
   else if(a==='more-keep'){ $('#modal').innerHTML=''; const b=document.querySelector('[data-act="initial-ok"]'); if(b){ b.scrollIntoView({behavior:'smooth',block:'center'}); b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse'); } }
   else if(a==='more-go'){ $('#modal').innerHTML=''; S.current.wantMore=true; await Store.save(S.current); fnl('veut_plus', S.current); rerender(); setTimeout(()=>{ const w=$('#bestBox'); if(w){ w.scrollIntoView({behavior:'smooth',block:'start'}); $('#wishIn')?.focus({preventScroll:true}); } },50); }
@@ -2728,7 +2740,7 @@ document.addEventListener('click', async e=>{
   else if(a==='pk-agent'){ const dr=S.drop; const ag=dr&&dr.agents.find(x=>x.id===el.dataset.v); if(ag){ S.current.pickup=S.current.pickup||{}; S.current.pickup.agent=ag; Store.save(S.current); rerender(); } }
   else if(a==='drop-postal'){ const v=($('#dropPostal')||{}).value||''; if(!/^[A-Za-z]\d[A-Za-z]/.test(v.trim())){ toast('Entrez un code postal valide (ex. H2X 1Y4).'); return; } S.current.pickup=S.current.pickup||{}; S.current.pickup.postal=v.trim().toUpperCase(); S.current.pickup.agent=null; S.drop=null; rerender(); }
   else if(a==='ics'){ downloadIcs(S.current); }
-  else if(a==='confirm-pickup'){ const c=S.current; const pk=c.pickup||{};
+  else if(a==='confirm-pickup'){ const c=S.current; const pk=c.pickup||{}; if(!(docsOk(c)&&pickupOk(c))){ if(!docsOk(c)) S.docErr=c.id; if(!pickupOk(c)) toast('Votre rendez-vous est à préciser : touchez « Modifier ».'); showNeed(); return; } S.docErr=null;
       if(c.search&&c.search.leadToken){ el.disabled=true; el.innerHTML='<span class="spin"></span> Envoi de votre dossier…';
         try{ await leadApi({action:'pickup', token:c.search.leadToken, ...pickupApi(c)}); }
         catch(e){ toast('Envoi impossible pour l\'instant. Réessayez.'); rerender(); return; }
@@ -3085,7 +3097,7 @@ setInterval(()=>{ S.cars.forEach(c=>{ if(!c.search || !c.search.demo || c.status
 
 /* ============ RENDEZ-VOUS / APPEL ============ */
 const RD={type:'',date:'',slot:''};
-function openRdv(t){ RD.type=t; RD.date=t==='appel'?localIso(new Date()):''; RD.slot=''; renderRdv(); }
+function openRdv(t){ RD.err=false; RD.type=t; RD.date=t==='appel'?localIso(new Date()):''; RD.slot=''; renderRdv(); }
 const localIso = d => { const z=new Date(d.getTime()-d.getTimezoneOffset()*60000); return z.toISOString().slice(0,10); };
 const RDV_NOW='Immédiatement';
 // Déc. 2026 : rappel par un conseiller aux 30 minutes, de 9 h à 19 h (au lieu d'aux 2 heures)
@@ -3099,9 +3111,9 @@ function renderRdv(){ const appel=RD.type==='appel'; const today=localIso(new Da
   <div class="bd"><p class="muted" style="margin:0">${RD.type==='appel'?(S.current&&S.current.estimate?`Choisissez le moment qui vous convient : un conseiller Shopicar vous rappelle${S.current.answers.cell?' au '+esc(S.current.answers.cell):''} pour répondre à vos questions.`:'Un acheteur Shopicar vous rappelle pour répondre à vos questions sur l\'offre.'):'Venez montrer votre auto à notre centre ou à un garage partenaire. L\'inspection prend de 15 à 20 minutes.'}</p>
   <div class="field"><label for="rdd">Date</label><input id="rdd" type="date" class="inp" min="${appel?today:tmr}" value="${RD.date}"></div>
   <div class="q"><span class="ql">Heure</span><div class="chips">${slots.map(s=>s===RDV_NOW?`<button class="chip ${RD.slot===s?'on':''}" data-act="rdv-slot" data-v="${s}" style="${RD.slot===s?'':'border-color:var(--acc);color:var(--acc);'}font-weight:700">⚡ ${s.toUpperCase()}</button>`:`<button class="chip ${RD.slot===s?'on':''}" data-act="rdv-slot" data-v="${s}">${s}</button>`).join('')}</div></div>
-  <button class="btn pri" data-act="rdv-save" ${RD.date&&RD.slot?'':'disabled'}>Confirmer</button></div></div></div>`;
+  ${RD.err&&!(RD.date&&RD.slot)?`<p class="q-err">${!RD.date?'Choisissez une date.':'Choisissez une heure.'}</p>`:''}<button class="btn pri" data-act="rdv-save">Confirmer</button></div></div></div>`;
   $('#rdd').addEventListener('input',e=>{ RD.date=e.target.value; if(RD.slot===RDV_NOW&&RD.date!==localIso(new Date())) RD.slot=''; renderRdv(); }); }
-async function saveRdv(){ const c=S.current; const dt=new Date(RD.date+'T12:00:00'); const label=RD.slot===RDV_NOW?'Immédiatement (aujourd\'hui, dès que possible)':dt.toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'})+' à '+RD.slot;
+async function saveRdv(){ if(!RD.date||!RD.slot){ RD.err=true; renderRdv(); return; } const c=S.current; const dt=new Date(RD.date+'T12:00:00'); const label=RD.slot===RDV_NOW?'Immédiatement (aujourd\'hui, dès que possible)':dt.toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'})+' à '+RD.slot;
   if(c.estimate && !DEMO_OFFERS){ const b=$('[data-act="rdv-save"]'); if(b){ b.disabled=true; b.innerHTML='<span class="spin"></span> Envoi…'; }
     try{ const tok=await ensureLead(c); await leadApi({action:RD.type==='appel'?'callback':'rdv', token:tok, when:label}); }
     catch(e){ toast('Envoi impossible pour l\'instant. Réessayez.'); renderRdv(); return; } }
@@ -3226,7 +3238,7 @@ function jiChips(){ if(!JI){ return S.current&&S.current.estimate ? '' : `<div c
   if(!JI.cur) return ''; const id=JI.cur, q=jiQ(id), t=q.type, a=JI.d.answers; let h='';
   if(t==='single'||t==='multi'){ const sel = t==='multi' ? JI.multi : [];
     h=jiOpts(id).map(o=>{ const on=sel.includes(o); return `<button class="chip ${on?'on':''}" aria-pressed="${on}" data-act="ji-pick" data-v="${esc(o)}">${esc(o)}</button>`; }).join('');
-    if(t==='multi') h+=`<button class="chip" style="background:var(--acc);color:#fff;border-color:var(--acc)" data-act="ji-multi-ok" ${JI.multi.length?'':'disabled'}>Continuer</button>`; }
+    if(t==='multi') h+=`<button class="chip" style="background:var(--acc);color:#fff;border-color:var(--acc)" data-act="ji-multi-ok">Continuer</button>`; }
   else { const pre = id==='_trim'?'':(a[id]||''); if(pre && !/^_/.test(id)) h+=`<button class="chip" data-act="ji-pick" data-v="${esc(pre)}">${esc(pre)}</button>`;
     if(q.alt) h+=`<button class="chip${id==='_vin'?' chip-cta':''}" data-act="ji-pick" data-v="${esc(q.alt)}">${esc(q.alt)}${id==='_vin'?'<small>Vous recevrez une estimation</small>':''}</button>`;
     if(q.req===false) h+=`<button class="chip" data-act="ji-pick" data-v="${JI_SKIP}">${JI_SKIP}</button>`; }
@@ -3256,7 +3268,7 @@ function jiPick(v){ const id=JI&&JI.cur; if(!id) return; const t=jiType(id);
     if(v===none) m = m.includes(v)?[]:[v]; else { m=m.filter(x=>x!==none); m = m.includes(v)?m.filter(x=>x!==v):[...m,v]; }
     JI.multi=m; renderJulia(); return; }
   jiAnswer(v, v); }
-function jiMultiOk(){ if(!JI||!JI.cur||!JI.multi.length) return; jiAnswer(JI.multi.slice(), JI.multi.join(', ')); }
+function jiMultiOk(){ if(!JI||!JI.cur) return; if(!JI.multi.length){ jiErr('Choisissez au moins une réponse ci-dessous, puis « Continuer ».'); return; } jiAnswer(JI.multi.slice(), JI.multi.join(', ')); }
 function jiErr(msg){ jiSay(msg); renderJulia(); } // la question n'est pas répétée : les choix restent affichés
 async function jiAnswer(val, shown){ const id=JI.cur, q=jiQ(id); if(!id||!q) return; const d=JI.d, a=d.answers, t=q.type;
   S.chat.push({role:'user', content:String(shown)});

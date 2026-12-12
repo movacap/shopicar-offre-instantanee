@@ -2,6 +2,16 @@
    exact : texte français → anglais. rules : gabarits avec parties variables ($1, $2…). Régénérer avec i18n/build.py. */
 window.I18N_EN = {
 "exact": {
+"Choisissez au moins une réponse ci-dessous, puis « Continuer ».": "Choose at least one answer below, then \"Continue\".",
+"Ajoutez ce document.": "Add this document.",
+"Choisissez où : chez vous ou chez un agent.": "Choose where: at your place or at an agent.",
+"Entrez votre adresse.": "Enter your address.",
+"Choisissez un point de dépôt.": "Choose a drop-off point.",
+"Choisissez un jour (lundi au vendredi).": "Choose a day (Monday to Friday).",
+"Choisissez une heure.": "Choose a time.",
+"Choisissez une date.": "Choose a date.",
+"Votre rendez-vous est à préciser : touchez « Modifier ».": "Your appointment needs details: tap \"Edit\".",
+"Entrez les 6 chiffres du code reçu par texto.": "Enter the 6-digit code we texted you.",
 "Choisissez une réponse.": "Choose an answer.",
 "Choisissez au moins une réponse.": "Choose at least one answer.",
 "Ajoutez au moins une photo.": "Add at least one photo.",
