@@ -138,6 +138,8 @@ a.btn,a.btn:visited{text-decoration:none}
 .chip{border:1px solid #e5e5e5;background:#fff;border-radius:99px;padding:9px 15px;font-size:14px;font-weight:500;text-align:left}
 .chip.on{border-color:#000;background:#000;color:#fff;font-weight:500}
 .q{display:flex;flex-direction:column;gap:9px}
+.q.q-bad .inp{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}.q.q-bad .chips .chip{border-color:#fca5a5}
+.q-err{margin:0;color:#b91c1c;font-size:14px;font-weight:500}
 .q>.ql{font-weight:600;font-size:15px}
 .q .hint{font-size:13px;color:var(--muted);margin-top:-4px}
 .prog{display:flex;gap:6px}
@@ -1050,7 +1052,7 @@ function answered(q,a){ const v=a[q.id]; if(q.id==='roulable') return v==='Oui';
 const BLOBS = {}; // photos 1024 px par auto, en mémoire seulement (envoyées à 360inspek au lancement de la recherche)
 const S = { screen:'home', tab:'sell', draft:null, step:0, cars:[], loaded:false, current:null, error:null, busy:false, chat:[], loadStage:0 };
 
-function newDraft(){ const pf=PROFILE.get()||{}, pv=PV.get(); const a={};
+function newDraft(){ S.showErr=false; const pf=PROFILE.get()||{}, pv=PV.get(); const a={};
   if(pf.full_name){ a.nom=pf.full_name; a.prenom=pf.full_name.split(/\s+/)[0]; } if(pf.postal) a.postal=pf.postal; if(pf.email) a.email=pf.email; if(pv&&pv.phone) a.cell=fmtCell(pv.phone);
   return { id:uid(), vin:'', vinOk:false, vehicle:null, answers:a, photos:[], photoBlobs:[] }; }
 
@@ -1120,7 +1122,7 @@ function vVin0(){ const d=S.draft; const v=d.vin; const len=v.length; const ok=l
         <input id="vin" class="inp vin-inp" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(v)}" placeholder="1HGCV1F3XLA000000"></div>
       <div class="vin-meta"><span id="vinHint" style="color:${ok?'var(--ok)':len===17?'var(--bad)':'var(--muted)'}">${hint}</span><span>Lettres I, O, Q exclues</span></div>
       ${S.error?`<div class="err">${esc(S.error)}</div>`:''}
-      <button class="btn pri" id="vinGo" data-act="decode" ${len===17?'':'disabled'}>${S.busy==='decode'?'<span class="spin"></span> Julia identifie votre version…':'Continuer'}</button>
+      <button class="btn pri" id="vinGo" data-act="decode">${S.busy==='decode'?'<span class="spin"></span> Julia identifie votre version…':'Continuer'}</button>
     </div>
     <button class="btn sec" data-act="julia-novin">Pas de NIV sous la main ? Obtenir une estimation</button>
   </div>`; }
@@ -1165,8 +1167,22 @@ function vConfirm0(){ const d=S.draft, v=d.vehicle||{};
     <button class="btn pri" data-act="confirm-veh">C'est bien mon auto</button>
   </div>`; }
 
+/* Boutons « Continuer » toujours bleus et cliquables (déc. 2026) : au clic, chaque champ manquant ou invalide affiche son message sous le champ */
+function qErr(q,a){ if(answered(q,a)) return ''; const v=String(a[q.id]==null?'':a[q.id]).trim();
+  if(q.id==='roulable') return a.roulable==='Non' ? '' : 'Choisissez une réponse.';
+  if(q.type==='single') return 'Choisissez une réponse.';
+  if(q.type==='multi') return 'Choisissez au moins une réponse.';
+  if(q.type==='photos') return 'Ajoutez au moins une photo.';
+  if(q.id==='nom') return 'Entrez votre prénom et votre nom.';
+  if(q.id==='cell') return 'Entrez un numéro de cellulaire à 10 chiffres.';
+  if(q.type==='email') return v ? 'Entrez une adresse courriel valide (ex. vous@exemple.com).' : 'Entrez votre courriel.';
+  if(q.id==='postal') return 'Entrez un code postal valide (ex. H2X 1Y4).';
+  if(q.type==='number') return 'Entrez un nombre.';
+  return 'Ce renseignement est requis.'; }
+function qById(id){ return id==='cell'&&S.screen==='wiz'&&S.wi<0 ? WIZ_CELL : STEPS.flatMap(s=>s.qs).find(x=>x.id===id); }
+function showFormErrors(){ S.showErr=true; rerender(); setTimeout(()=>{ const b=document.querySelector('.q.q-bad'); if(!b) return; b.scrollIntoView({behavior:'smooth',block:'center'}); const i=b.querySelector('input'); if(i) i.focus({preventScroll:true}); },30); }
 function qHTML(q,a){
-  const val=a[q.id]; let inner='';
+  const val=a[q.id]; let inner=''; const er = S.showErr ? qErr(q,a) : '';
   if(q.type==='single'||q.type==='multi'){
     inner=`<div class="chips" role="group" aria-label="${esc(q.label)}">${q.opts.map(o=>{ const on = q.type==='multi'? (val||[]).includes(o) : val===o;
       return `<button class="chip ${on?'on':''}" aria-pressed="${on}" data-act="pick" data-q="${q.id}" data-v="${esc(o)}">${esc(o)}</button>`; }).join('')}</div>`;
@@ -1176,7 +1192,7 @@ function qHTML(q,a){
   } else {
     inner=`<input id="q_${q.id}" class="inp" data-qi="${q.id}" ${q.type==='number'?'inputmode="numeric"':''} ${q.type==='tel'?'type="tel" inputmode="tel"':''}${q.type==='email'?'type="email" inputmode="email" autocomplete="email"':''} value="${esc(val||'')}" placeholder="${esc(q.ph||'')}">`;
   }
-  return `<div class="q"><span class="ql">${q.type==='text'||q.type==='number'||q.type==='tel'||q.type==='email'?`<label for="q_${q.id}">${esc(q.label)}${q.suffix?` (${q.suffix})`:''}</label>`:esc(q.label)}</span>${q.hint?`<span class="hint">${esc(q.hint)}</span>`:''}${inner}</div>`;
+  return `<div class="q${er?' q-bad':''}" data-qw="${q.id}"><span class="ql">${q.type==='text'||q.type==='number'||q.type==='tel'||q.type==='email'?`<label for="q_${q.id}">${esc(q.label)}${q.suffix?` (${q.suffix})`:''}</label>`:esc(q.label)}</span>${q.hint?`<span class="hint">${esc(q.hint)}</span>`:''}${inner}<p class="q-err" ${er?'':'hidden'}>${esc(er)}</p></div>`;
 }
 function vQuiz(){ const st=S.step, a=S.draft.answers; const noRun=a.roulable==='Non'; const qs=visibleQs(st,a).filter(q=>!noRun||q.id==='roulable'); const ok=qs.every(q=>answered(q,a));
   return `${topbar(vTitle(S.draft.vehicle||{}), 'quiz-back')}
@@ -1188,7 +1204,7 @@ function vQuiz(){ const st=S.step, a=S.draft.answers; const noRun=a.roulable==='
       <p class="muted" style="margin:0">Shopicar achète seulement des véhicules en état de rouler. Si votre auto roule à nouveau (après une réparation, par exemple), revenez nous voir : votre offre initiale prend 3 minutes.</p>
       <div class="row"><button class="btn sec" data-act="julia">Discuter avec Julia</button><button class="btn sec" data-act="home">Retour à l'accueil</button></div></div>`:''}
     ${S.error?`<div class="err">${esc(S.error)}</div>`:''}
-    ${noRun?'':`<button class="btn pri" id="quizNext" data-act="quiz-next" ${ok?'':'disabled'}>${st===STEPS.length-1?'Calculer mon offre':'Continuer'}</button>`}
+    ${noRun?'':`<button class="btn pri" id="quizNext" data-act="quiz-next">${st===STEPS.length-1?'Calculer mon offre':'Continuer'}</button>`}
     ${!noRun&&st===STEPS.length-1?'<p class="small muted" style="margin:6px 0 0;text-align:center">En soumettant votre demande, vous acceptez de recevoir par texto votre offre Shopicar et ses mises à jour hebdomadaires. Répondez STOP en tout temps pour arrêter.</p>':''}
   </div>`; }
 
@@ -2521,9 +2537,9 @@ function bindInputs(){
   const wi=$('#wishIn'); if(wi&&S.current){ wi.addEventListener('change',()=>{ const n=Number(String(wi.value).replace(/[^\d]/g,'')); S.current.wish=n>=500?n:null; wi.value=S.current.wish?Math.round(S.current.wish).toLocaleString(LOC())+' $':''; Store.save(S.current); }); }
   const vin=$('#vin'); if(vin){ vin.addEventListener('input',()=>{ const n=normVin(vin.value).slice(0,17); S.draft.vin=n; if(vin.value!==n) vin.value=n;
       const ok=n.length===17&&vinCheck(n); const h=$('#vinHint'); h.textContent= n.length===0?'17 caractères': n.length<17?`${n.length}/17`: ok?'NIV valide':'Vérifiez le NIV : un caractère semble erroné';
-      h.style.color= ok?'var(--ok)': n.length===17?'var(--bad)':'var(--muted)'; $('#vinGo').disabled = n.length!==17; }); }
+      h.style.color= ok?'var(--ok)': n.length===17?'var(--bad)':'var(--muted)'; }); }
   document.querySelectorAll('[data-veh]').forEach(el=>el.addEventListener('input',()=>{ S.draft.vehicle[el.dataset.veh]=el.value; }));
-  document.querySelectorAll('[data-qi]').forEach(el=>el.addEventListener('input',()=>{ S.draft.answers[el.dataset.qi]=el.value; if(el.dataset.qi==='nom') S.draft.answers.prenom=el.value.trim().split(/\s+/)[0]||''; const b=$('#quizNext'); if(b) b.disabled = S.screen==='wiz' ? !wizOk() : !visibleQs(S.step,S.draft.answers).every(q=>answered(q,S.draft.answers)); }));
+  document.querySelectorAll('[data-qi]').forEach(el=>el.addEventListener('input',()=>{ S.draft.answers[el.dataset.qi]=el.value; if(el.dataset.qi==='nom') S.draft.answers.prenom=el.value.trim().split(/\s+/)[0]||''; if(S.showErr){ const q=qById(el.dataset.qi), w=el.closest('.q'); if(q&&w){ const er=qErr(q,S.draft.answers); w.classList.toggle('q-bad',!!er); const p=w.querySelector('.q-err'); if(p){ p.textContent=er; p.hidden=!er; } } } }));
   document.querySelectorAll('[data-dp]').forEach(el=>el.addEventListener(el.type==='checkbox'?'change':'input',()=>{ const [i,k]=el.dataset.dp.split(':'); const it=DP.items[+i]; if(!it) return; it[k]= el.type==='checkbox'?el.checked:el.value; DP.dirty=true; DP.msg='';
     if(el.type==='checkbox'||k==='adresse'){ const card=el.closest('.dp-card'); if(card){ const on=it.active; card.querySelector('.dp-st').outerHTML=dpStatus(it); card.classList.toggle('off',!on); } } }));
   document.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener('input',()=>{ S.current.pickup=S.current.pickup||{}; S.current.pickup[el.dataset.pk]=el.value; Store.save(S.current); if(el.type==='date') rerender(); const ok=$('[data-act="prep-rdv-ok"]'); if(ok) ok.disabled=!pickupOk(S.current); }));
@@ -2561,12 +2577,12 @@ document.addEventListener('click', async e=>{
       S.step=0; if(S.wiz){ S.wi=0; go('wiz'); } else go('quiz'); }
   else if(a==='wiz-next'){ wizNext(); }
   else if(a==='wiz-back'){ wizBack(); }
-  else if(a==='quiz-back'){ if(S.step>0){ S.step--; go('quiz'); } else go('confirm'); }
+  else if(a==='quiz-back'){ S.showErr=false; if(S.step>0){ S.step--; go('quiz'); } else go('confirm'); }
   else if(a==='pick'){ const q=STEPS.flatMap(s=>s.qs).find(x=>x.id===el.dataset.q); const v=el.dataset.v; const ans=S.draft.answers;
       if(q.type==='multi'){ let arr=(ans[q.id]||[]).slice(); if(v===q.none) arr = arr.includes(v)?[]:[v]; else { arr=arr.filter(x=>x!==q.none); arr = arr.includes(v)?arr.filter(x=>x!==v):[...arr,v]; } ans[q.id]=arr; }
       else ans[q.id]=v; rerender(); }
   else if(a==='rmphoto'){ const i=+el.dataset.i; S.draft.photos.splice(i,1); S.draft.photoBlobs.splice(i,1); rerender(); }
-  else if(a==='quiz-next'){ prefetchMarket(); if(S.step<STEPS.length-1){ S.step++; go('quiz'); } else if(phoneOk(S.draft.answers.cell)) runValuation(); else openOtp(); }
+  else if(a==='quiz-next'){ { const a2=S.draft.answers; if(!visibleQs(S.step,a2).every(q=>answered(q,a2))){ showFormErrors(); return; } } S.showErr=false; prefetchMarket(); if(S.step<STEPS.length-1){ S.step++; go('quiz'); } else if(phoneOk(S.draft.answers.cell)) runValuation(); else openOtp(); }
   else if(a==='otp-check'){ otpCheck(); }
   else if(a==='login'){ openLogin(); }
   else if(a==='login-send'){ const v=($('#loginCell')||{}).value||''; OTP.cellDraft=v; const p=phoneE164(v); if(!p){ OTP.err='Entrez un numéro de cellulaire à 10 chiffres.'; renderOtp(); return; } OTP.phone=p; OTP.err=''; otpSend(false); }
@@ -2732,7 +2748,7 @@ document.addEventListener('click', async e=>{
   else if(a==='julia-mic'){ micOn?stopMic():startMic(); }
   else if(a==='reeval'){ const c=S.current; S.draft={ id:uid(), vin:c.vin, vinOk:true, vehicle:Object.assign({},c.vehicle), answers:Object.assign({},c.answers), photos:(c.photos||[]).slice(), photoBlobs:[], replaces:c.id }; S.step=0; go('quiz'); }
 });
-document.addEventListener('keydown', e=>{ if(e.key==='Enter'){ const el=document.activeElement; if(el&&el.matches('[data-act="open"]')) el.click(); if(el&&el.id==='jin'){ e.preventDefault(); sendJulia(); } if(el&&el.id==='vin'&&!$('#vinGo').disabled) decodeVin(); } });
+document.addEventListener('keydown', e=>{ if(e.key==='Enter'){ const el=document.activeElement; if(el&&el.matches('[data-act="open"]')) el.click(); if(el&&el.id==='jin'){ e.preventDefault(); sendJulia(); } if(el&&el.id==='vin') decodeVin(); } });
 
 /* ============ IMAGES ============ */
 function loadImg(file){ return new Promise((res,rej)=>{ const u=URL.createObjectURL(file); const im=new Image(); im.onload=()=>res({im,u}); im.onerror=rej; im.src=u; }); }
@@ -2810,7 +2826,7 @@ function garageCarForVin(vin){ const v=normVin(vin); if(v.length!==17) return nu
   return S.cars.filter(ok).sort((a,b)=>(a.archived?1:0)-(b.archived?1:0) || (b.createdAt||0)-(a.createdAt||0))[0] || null; }
 async function openExistingCar(c){ if(c.archived){ c.archived=false; await Store.save(c); try{ Cloud.flush(c); }catch(e){} }
   S.draft=null; S.busy=false; S.current=c; S.liveShown=null; toast(EN()?'This vehicle is already in your garage. Here is your file.':'Ce véhicule est déjà dans votre garage. Voici votre dossier.'); go(screenFor(c)); }
-async function decodeVin(){ const d=S.draft; const v=d.vin; if(v.length!==17) return; if(S.busy) return;
+async function decodeVin(){ const d=S.draft; const v=d.vin||''; if(v.length!==17){ const h=$('#vinHint'); if(h){ h.textContent=v.length?`Le NIV doit avoir 17 caractères (vous en avez ${v.length}).`:'Entrez les 17 caractères du NIV, ou prenez-le en photo.'; h.style.color='var(--bad)'; } const i=$('#vin'); if(i){ i.style.borderColor='var(--bad)'; i.focus(); } return; } if(S.busy) return;
   if(!d.replaces){ const ex=garageCarForVin(v); if(ex){ openExistingCar(ex); return; } }
   const loc=localDecode(v); const cs=vinCheck(v); S.busy='decode'; S.error=null; rerender();
   let veh=null;
@@ -3304,15 +3320,15 @@ function vWiz(){ const q=wizQ(); if(!q) return ''; const n = S.wi<0 ? 1 : 4+S.wi
   return `${topbar('', S.wi<0?null:'wiz-back')}<div class="wrap wiz">${S.wi<0?'':wizBar(n)}
     <h1 class="wiz-h">${esc(q.label)}</h1>${q.hint?`<p class="wiz-sub">${esc(q.hint)}</p>`:''}
     <div class="card">${qHTML(Object.assign({}, q, {hint:''}), S.draft.answers)}</div>${S.error?`<div class="err">${esc(S.error)}</div>`:''}
-    <button class="btn pri big" id="quizNext" data-act="wiz-next" ${wizOk()?'':'disabled'}>Continuer</button>${S.wi===wizQs().length-1?'<p class="small muted" style="margin:6px 0 0;text-align:center">En soumettant votre demande, vous acceptez de recevoir par texto votre offre Shopicar et ses mises à jour hebdomadaires. Répondez STOP en tout temps pour arrêter.</p>':''}</div>`; }
+    <button class="btn pri big" id="quizNext" data-act="wiz-next">Continuer</button>${S.wi===wizQs().length-1?'<p class="small muted" style="margin:6px 0 0;text-align:center">En soumettant votre demande, vous acceptez de recevoir par texto votre offre Shopicar et ses mises à jour hebdomadaires. Répondez STOP en tout temps pour arrêter.</p>':''}</div>`; }
 function wizStart(){ S.draft=newDraft(); S.wiz=true; S.wi=-1; S.step=0; go('wiz'); }
-function wizNext(){ const q=wizQ(); if(!q || !answered(q,S.draft.answers)) return;
+function wizNext(){ const q=wizQ(); if(!q) return; if(!answered(q,S.draft.answers)){ if(!(q.id==='roulable'&&S.draft.answers.roulable==='Non')) showFormErrors(); return; } S.showErr=false;
   if(S.wi<0){ const cell=S.draft.answers.cell; if(phoneOk(cell)){ S.wiz=false; go('vin'); } else { OTP={ mode:'wiz', phone:phoneE164(cell), busy:false, sending:true, err:'', info:'', code:'' }; renderOtp(); otpSend(false); } return; }
   if(q.id==='km') prefetchMarket();
   if(q.id==='roulable' && S.draft.answers.roulable==='Non') return;
   if(S.wi < wizQs().length-1){ S.wi++; go('wiz'); return; }
   runValuation(); }
-function wizBack(){ if(S.wi>0){ S.wi--; go('wiz'); } else go('confirm'); }
+function wizBack(){ S.showErr=false; if(S.wi>0){ S.wi--; go('wiz'); } else go('confirm'); }
 async function loadPartner(){ if(!PARTNER) return; try{ const r=await fetch(BASE+'/api/partner?token='+encodeURIComponent(PARTNER.token)); const j=await r.json();
     if(r.ok && j.ok){ PARTNER.name=j.name||''; PARTNER.logo=j.logo||''; } else { PARTNER=null; toast('Ce lien n\'est plus valide.'); go('home'); } }catch(e){} renderSiteHeader(); }
 

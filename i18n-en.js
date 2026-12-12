@@ -2,6 +2,12 @@
    exact : texte français → anglais. rules : gabarits avec parties variables ($1, $2…). Régénérer avec i18n/build.py. */
 window.I18N_EN = {
 "exact": {
+"Choisissez une réponse.": "Choose an answer.",
+"Choisissez au moins une réponse.": "Choose at least one answer.",
+"Ajoutez au moins une photo.": "Add at least one photo.",
+"Entrez votre courriel.": "Enter your email.",
+"Entrez un nombre.": "Enter a number.",
+"Entrez les 17 caractères du NIV, ou prenez-le en photo.": "Enter the 17 characters of the VIN, or take a photo of it.",
 "Pas de NIV ? Continuer sans": "No VIN? Continue without it",
 "Vous recevrez une estimation": "You'll get an estimate",
 "Pas de NIV sous la main ? Obtenir une estimation": "No VIN handy? Get an estimate",
@@ -947,6 +953,7 @@ window.I18N_EN = {
 "C'est là que nous vous envoyons votre offre par texto.": "That's where we text you your offer."
 },
 "rules": [
+["Le NIV doit avoir 17 caractères \\(vous en avez (\\d+)\\)\\.", "The VIN must have 17 characters (you have $1)."],
 ["Ce véhicule est déjà dans votre garage \\(([\\s\\S]*?)\\)\\. Je vous ouvre votre dossier\\.", "This vehicle is already in your garage ($1). I'm opening your file."],
 [
 "Frais\\ de\\ cueillette\\ de\\ ([\\s\\S]*?),\\ déduits\\ de\\ votre\\ paiement\\.",
