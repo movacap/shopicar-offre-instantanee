@@ -249,6 +249,9 @@ a.btn,a.btn:visited{text-decoration:none}
 @media (max-width:600px){.ld-filt{grid-template-columns:1fr 1fr}.ld-filt label:first-child{grid-column:1/-1}}
 .deal{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .deal.bad{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
+.deal.beat-chip{background:#fff0f6;color:#a61e4d;border:1px solid #f783ac}
+.card.beat{border:2px solid #C2255C;background:#fff0f6}.beat-k{font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#a61e4d}
+.beat-v{font-size:34px;font-weight:800;color:#a61e4d;line-height:1.1}.beat-v.small{font-size:15px;font-weight:600;line-height:1.4}.beat-gap{font-size:15px;color:#404040}
 .hist{display:grid;gap:0;margin:0;padding:0;list-style:none}.hist li{display:grid;grid-template-columns:132px 1fr;gap:10px;padding:9px 0;border-top:1px solid #f0f0f0;font-size:14px}
 .hist li:first-child{border-top:0}.hist .t{color:#737373;font-size:12.5px}.hist .by{color:#737373;font-size:12.5px}
 .offer{background:#000;color:#fff;border-radius:20px;padding:24px 22px;display:flex;flex-direction:column;gap:10px;position:relative;overflow:hidden}
@@ -2021,7 +2024,8 @@ function ldDeal(o, ft, x){ x=x||{}; const now=Date.now(); const offers=(o&&o.off
 const ldDealHTML = (o, ft, x) => { const d=ldDeal(o, ft, x); return `<span class="deal ${d.cls}">${esc(d.t)}</span>`; };
 function ldHistory(o, ft, d){ d=d||{}; const H=[]; const fast=isFt(ft); const ctr=fast&&!!(d.wantMore||d.initialRefusedAt); // contre-offre : le client avait refusé l'offre initiale
   if(d.created_at) H.push({at:d.created_at, t:fast?'Offre initiale montrée au client (parcours rapide)':'Estimation montrée au client', amt:+d.estimate||0, by:'App (calcul automatique)'});
-  if(d.initialRefusedAt) H.push({at:d.initialRefusedAt, t:'Client refuse l\'offre initiale (veut plus)', amt:+d.initialRefusedAmount||0, by:'Client'});
+  if(d.initialRefusedAt){ const ra=+d.initialRefusedAmount||+d.estimate||0, bo=ra-(+d.estimate||0); // déc. 2026 : refusé pendant le boni 24 h → montant = offre + boni
+    H.push({at:d.initialRefusedAt, t:bo>0?`Client refuse l'offre initiale + boni 24 h (${money(+d.estimate)} + ${money(bo)}) — veut plus`:'Client refuse l\'offre initiale (veut plus)', amt:ra, by:'Client'}); }
   if(d.wish) H.push({at:d.wishAt||null, t:`Prix souhaité par le client${d.wishWhy?` — « ${String(d.wishWhy).slice(0,160)} »`:''}`, amt:+d.wish, by:'Client'});
   if(d.estFb==='yes') H.push({at:d.estFbAt||null, t:'Client vendrait au prix de l\'estimation', amt:+d.estimate||0, by:'Client'});
   if(d.estBeat) H.push({at:d.estBeatAt||null, t:`Offre reçue d'un autre acheteur (déclarée par le client)${d.estWho?` : ${d.estWho}`:''} — prix à battre`, amt:+d.estBeat, by:'Client'});
@@ -2075,6 +2079,17 @@ function ldChartHTML(H){ const T=h=>typeof h.at==='number'?h.at:Date.parse(h.at)
     ${grid}${shop.length>1?`<path d="${line} L${X(shop[shop.length-1].at)},${Hh-B} L${X(shop[0].at)},${Hh-B} Z" fill="url(#ldg)"/>`:''}${refs}${shop.length>1?`<path d="${line}" fill="none" stroke="#0090FF" stroke-width="2.5" stroke-linejoin="round"/>`:''}${dots}${labels}</svg>
     <div class="small muted" style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center">${leg}</div>
     <div class="small oh-tip" style="text-align:center;min-height:1.3em">${esc(OH_TIP)}</div></div>`; }
+/* Déc. 2026 : « Offre à battre » bien visible : prix souhaité par le client et/ou offre reçue d'un autre acheteur. */
+function ldBeat(d){ const w=+d.wish||0, b=+d.estBeat||0; return Math.max(w,b)||0; }
+function ldBeatHTML(d){ const w=+d.wish||0, b=+d.estBeat||0, top=ldBeat(d), est=+d.estimate||0;
+  if(!top&&!d.wantMore) return '';
+  if(!top) return `<div class="card beat"><span class="beat-k">🎯 Offre à battre</span><div class="beat-v small">Le client veut plus que ${est?money(est):'l\'offre'}, mais n'a pas encore donné son prix.</div></div>`;
+  const rows=[]; if(b) rows.push(['Offre reçue d\'un autre acheteur'+(d.estWho?` (${d.estWho})`:''), b]); if(w) rows.push(['Prix souhaité par le client', w]);
+  if(+d.refused&&+d.refused>est) rows.push(['Offre refusée (avec boni 24 h)', +d.refused]); else if(est) rows.push(['Notre offre', est]);
+  return `<div class="card beat"><span class="beat-k">🎯 Offre à battre</span>
+    <div class="beat-v num">${money(top)}</div>${est?(()=>{ const ref=Math.max(est,+d.refused||0); return `<div class="beat-gap">Écart avec notre offre${ref>est?' (boni compris)':''} : <b>${top>=ref?'+':'−'}${money(Math.abs(top-ref))}</b></div>`; })():''}
+    <div class="kv">${rows.map(([k,v])=>`<span class="k">${esc(k)}</span><span class="v num">${money(v)}</span>`).join('')}</div>
+    ${d.wishWhy?`<p class="small" style="margin:0">Pourquoi, selon le client : « ${esc(String(d.wishWhy).slice(0,200))} »</p>`:''}</div>`; }
 function ldHistoryHTML(o, ft, d){ const H=ldHistory(o, ft, d); if(!H.length) return '<p class="muted small" style="margin:0">Aucun historique.</p>';
   return `${ldChartHTML(H)}<ul class="hist">${H.map(h=>`<li><span class="t">${h.nodate?'heure non enregistrée':esc(ldDate(h.at))}</span><span><b>${esc(h.t)}</b>${h.amt?` · <b class="num">${money(h.amt)}</b>`:''}<br><span class="by">par ${esc(h.by)}</span></span></li>`).join('')}</ul>`; }
 // Filtres de la liste (sur les leads chargés; « Charger plus » en ajoute)
@@ -2107,7 +2122,7 @@ function vAdminLeads(){ const ALL=LD.items; const L=ALL.filter(x=>ldPass(x));
       return `<button class="ca-row" data-act="ld-open" data-id="${esc(x.id)}" style="text-align:left;background:#fff;cursor:pointer">
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><b>${esc(x.vehicle||'Véhicule inconnu')} ${esc(x.trim||'')}</b><b class="num" style="white-space:nowrap">${amt?money(amt):'—'}</b></div>
         <div class="small">${esc(x.nom||x.prenom||'Sans nom')}${x.phone?` · ${esc(fmtCell(x.phone))}${x.phone_verified?' ✓':''}`:''}${x.postal?` · ${esc(x.postal)}`:''}${x.km?` · ${Number(x.km).toLocaleString(LOC())} km`:''}</div>
-        <div>${ldDealHTML(x.offers360, ft, x)}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${ldDealHTML(x.offers360, ft, x)}${ldBeat(x)?`<span class="deal beat-chip">🎯 À battre : ${money(ldBeat(x))}</span>`:''}</div>
         ${(()=>{ const H=ldHistory(x.offers360, ft, {created_at:x.created_at, estimate:x.estimate, wantMore:x.wantMore}); const l=H[H.length-1]; return H.length>1?`<div class="small">Dernier : ${esc(l.t)}${l.amt?` · ${money(l.amt)}`:''} · par ${esc(l.by)} · ${esc(ldDate(l.at))}</div>`:''; })()}
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${ldPath(ft)}<span class="stat ${deskLost(x)?'bad':'info'}">${esc(deskLost(x)?'Perdu (Lost)':LD_STATUS[x.status]||x.status||'—')}</span>${x.best_offer?`<span class="stat ok">${x.offers_n} offre${x.offers_n>1?'s':''} réseau</span>`:''}<span class="stat warn" title="${esc(ldSource(x.source)||'Directe / inconnue')}">${esc(ldSourceBadge(x.source))}</span>${x.demo?'<span class="stat warn">Démo</span>':''}${x.cancel==='pending'?'<span class="stat bad">Annulation demandée</span>':''}${x.files?`<span class="small muted">📷 ${x.files}</span>`:''}</div>
         ${ft&&!ft.ok?`<div class="small muted">Pourquoi : ${esc((LD_RAISON[ft.raison]||ft.raison||'')+(ft.detail?' · '+ft.detail:''))}</div>`:''}
@@ -2139,6 +2154,7 @@ function vAdminLead(){ const C=LD.cur;
         <span class="k">Reçu le</span><span class="v">${ldDate(d.created_at)}</span><span class="k">Dernière activité</span><span class="v">${ldDate(d.updated_at)}</span>
         <span class="k">Provenance</span><span class="v">${esc(ldSource(src)||'Directe / inconnue')}</span>${src&&src.landing?`<span class="k">Page d'arrivée</span><span class="v"></span><span class="v small wide" title="${esc(src.landing)}">${esc(ldLanding(src.landing))}</span>`:''}
         <span class="k">Dossier</span><span class="v small num">${esc(d.app_car_id)}</span></div></div>
+    ${ldBeatHTML({estimate:d.estimate, refused:st.initialRefusedAmount, wantMore:!!(st.wantMore||st.initialRefusedAt), wish:st.wish||d.wish, wishWhy:st.wishWhy, estBeat:st.estBeat, estWho:st.estWho})}
     <div class="card"><h3 style="margin:0">Historique des offres</h3>
       <p class="muted small" style="margin:0">Estimation ou offre initiale, offres officielles et contre-offres envoyées de desk, acceptations et validations, avec qui et quand.</p>
       ${ldHistoryHTML(C.offers360, ftS||ftF, {created_at:d.created_at, estimate:d.estimate, wantMore:!!st.wantMore, weekly:((C.tracking||{}).offers||[]), wishAt:st.wishAt, wishWhy:st.wishWhy, estFb:st.estFb, estFbAt:st.estFbAt, estBeat:st.estBeat, estBeatAt:st.estBeatAt, estWho:st.estWho, netOffers:C.offers360?[]:(d.offers||[]).filter(o=>!o.final), initialRefusedAt:st.initialRefusedAt, initialRefusedAmount:st.initialRefusedAmount, wish:st.wish||d.wish})}</div>

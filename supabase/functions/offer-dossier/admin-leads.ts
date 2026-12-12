@@ -61,6 +61,8 @@ export async function adminLeads(sb: any, b: any) {
       estimate: r.estimate, final_offer: r.final_offer, best_offer: bestOffer(r.offers), offers_n: (r.offers ?? []).length,
       status: r.status, prep: !!st.prep, wantMore: !!st.wantMore, accepted_at: r.accepted_at, initialAcceptedAt: st.initialAcceptedAt ?? null,
       cancel: st.cancelRequest?.status ?? null,
+      // Déc. 2026 : offre à battre (prix souhaité par le client ou offre reçue d'un autre acheteur), affichée dans la liste
+      wish: Number(st.wish) || null, estBeat: Number(st.estBeat) || null, estWho: str(st.estWho, 80) || null,
       fast_track: r.fast_track, fast_track_server: v?.fast_track ?? (st.fastTrackDetail && r.fast_track ? { ...r.fast_track, detail: st.fastTrackDetail } : null), source: v?.source ?? st.leadSource ?? null,
       snapshot: !!v || !!(st.valuation && st.valuation.internal), files: nFiles[r.id] ?? 0, in_360: !!r.inspek_token,
     };
