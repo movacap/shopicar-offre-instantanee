@@ -29,6 +29,13 @@ complet (`adminBreakdownHTML` : détail, marge, wholesale, frais, CBB, comparabl
 - Fonction `offer-dossier` (projet Supabase djvaddbeeascwteetdeq, source copiée dans `supabase/functions/offer-dossier/`, déployée à la main) :
   actions `admin-leads` / `admin-lead` (passent par `api/dossier.js`, clé Super Admin vérifiée) et `valuation-log` (serveur seulement, jamais accepté par `api/dossier.js`).
 
+## Entonnoir du formulaire (déc. 2026)
+Chaque étape franchie est sauvegardée dès le début, sans cellulaire : identifiant anonyme = id du dossier (`fnl()` dans index.html → `api/funnel.js` → table `offer_funnel`, fonctions `funnel_hit` / `funnel_stats`, protégées par OFFER_DB_SECRET).
+- Étapes : `vin_ouvert`, `cell_demande` (partenaire), `vin_trouve`, `q_auto`, `q_etat`, `q_meca`, `q_contact`, `code_envoye`, `cell_confirme`, `calcul_lance`, `offre_affichee`, `offre_acceptee`, `veut_plus`, `rdv_pris`, `dossier_envoye`; arrêts : `non_roulable`, `calcul_echoue`.
+- Quand l'onglet se ferme ou passe en arrière-plan (`sendBeacon`), la question où la personne s'est arrêtée est notée (`last_q`).
+- Équipe exclue par défaut : Super Admins (`app_admins`), 514 518-0879, marc@movacap.com, phil@shopicar.com, felix@shopicar.com. Démo exclue.
+- Stats : Mon garage → « 📊 Entonnoir du formulaire » (Super Admin) : nombre par étape, % du départ, perdus entre étapes, questions d'abandon, derniers abandons. Filtres 7/30/90 jours, site ou partenaires.
+
 ## Structure
 - `index.html` : toute l'app (HTML/CSS/JS, aucune compilation)
 - `api/ai.js` : fonction serverless qui appelle l'API Anthropic (décodage NIV, lecture de photo, chat « Julia » de l'app)

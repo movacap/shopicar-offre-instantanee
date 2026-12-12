@@ -32,6 +32,9 @@
     },
     "api/weekly.js": {
       "maxDuration": 300
+    },
+    "api/funnel.js": {
+      "maxDuration": 15
     }
   },
   "headers": [
