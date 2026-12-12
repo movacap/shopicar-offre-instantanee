@@ -2024,8 +2024,14 @@ function vAdminLead(){ const C=LD.cur;
     <div class="card"><h3>Réponses du client</h3><div class="kv">${Object.keys(a).filter(k=>a[k]!==undefined).sort((x,y)=>((Object.keys(LD_Q).indexOf(x)+1)||99)-((Object.keys(LD_Q).indexOf(y)+1)||99)).map(k=>`<span class="k">${esc(LD_Q[k]||k)}</span><span class="v" style="text-align:right">${esc(ldVal(a[k]))}</span>`).join('')}</div></div>
     ${d.pickup||st.pickup?`<div class="card"><h3>Cueillette / dépôt</h3><div class="kv">${Object.entries(d.pickup||st.pickup).filter(([,v])=>v!=null&&v!=='').map(([k,v])=>`<span class="k">${esc(k)}</span><span class="v">${esc(ldVal(v))}</span>`).join('')}</div></div>`:''}
     <div class="card"><h3>Historique</h3><div class="kv">
-      ${(C.valuations||[]).slice().reverse().map(v=>`<span class="k">${ldDate(v.created_at)}</span><span class="v">Estimation calculée${v.internal?` · ${money(v.internal.offer||0)}`:''}${v.fast_track?` · ${v.fast_track.ok?'rapide':esc(LD_RAISON[v.fast_track.raison]||v.fast_track.raison||'')}`:''}</span>`).join('')}
-      ${(C.events||[]).map(e=>`<span class="k">${ldDate(e.at)}</span><span class="v">${e.type==='statut'?`${esc(LD_STATUS[(e.data||{}).de]||(e.data||{}).de||'début')} → ${esc(LD_STATUS[(e.data||{}).a]||(e.data||{}).a||'—')}`:e.type==='annulation'?`Annulation ${esc((e.data||{}).decision==='confirmed'?'confirmée':'refusée')}`:esc(e.type)}</span>`).join('')}</div></div>
+      ${(()=>{ const T=x=>typeof x==='number'?x:Date.parse(x)||0; const R=[];
+        (C.valuations||[]).forEach(v=>R.push({at:v.created_at, h:`Estimation calculée${v.internal?` · ${money(v.internal.offer||0)}`:''}${v.fast_track?` · ${v.fast_track.ok?'rapide':esc(LD_RAISON[v.fast_track.raison]||v.fast_track.raison||'')}`:''}`}));
+        (C.events||[]).forEach(e=>R.push({at:e.at, h:e.type==='statut'?`${esc(LD_STATUS[(e.data||{}).de]||(e.data||{}).de||'début')} → ${esc(LD_STATUS[(e.data||{}).a]||(e.data||{}).a||'—')}`:e.type==='annulation'?`Annulation ${esc((e.data||{}).decision==='confirmed'?'confirmée':'refusée')}`:esc(e.type)}));
+        // Déc. 2026 : offres de desk (offre ferme, contre-offre, acceptation, validation), réseau et offres hebdomadaires dans le même historique
+        ldHistory(C.offers360, ftS||ftF, {created_at:null, weekly:((C.tracking||{}).offers||[]), wantMore:!!st.wantMore, netOffers:C.offers360?[]:(d.offers||[]).filter(o=>!o.final)})
+          .filter(h=>h.at).forEach(h=>R.push({at:h.at, h:`<b>${esc(h.t)}</b>${h.amt?` · <b class="num">${money(h.amt)}</b>`:''} · par ${esc(h.by)}`}));
+        if(deskLost(C)) R.push({at:C.desk.at, h:`<b>Mis dans Lost (desk) · ${esc(deskStage(C.desk.stage))}</b>`});
+        return R.sort((a,b)=>T(a.at)-T(b.at)).map(r=>`<span class="k">${ldDate(r.at)}</span><span class="v">${r.h}</span>`).join(''); })()}</div></div>
   </div>`; }
 
 /* ============ MON PROFIL (icône en haut à droite de Mon garage) ============ */
