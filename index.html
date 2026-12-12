@@ -1032,13 +1032,13 @@ const STEPS=[
   {id:'recherche', label:'Quel modèle de voiture recherchez-vous ?', type:'text', req:true, show:a=>a.transaction===TX_TRADE, ph:'ex. Toyota RAV4 2022 ou plus récent', hint:'Marque, modèle, année ou budget : un conseiller Shopicar vous proposera des autos qui correspondent.'},
   {id:'quand', label:'Quand voulez-vous vendre ?', type:'single', req:true, opts:['Cette semaine','D\'ici 3 mois','Je veux juste savoir']},
   {id:'nom', label:'Nom complet', type:'text', req:true, ph:'Prénom et nom', hint:'Le nom inscrit sur votre certificat d\'immatriculation.'},
-  {id:'email', label:'Courriel', type:'email', req:true, ph:'ex. vous@exemple.com', hint:'Pour vous joindre au sujet de votre dossier.'},
-  {id:'cell', label:'Cellulaire', type:'tel', req:true, ph:'514 555-0123', hint:"Votre offre est sauvegardée dans votre garage. Julia vous texte seulement pour votre dossier."}
+  {id:'cell', label:'Cellulaire', type:'tel', req:true, ph:'514 555-0123', hint:"Votre offre est sauvegardée dans votre garage. Julia vous texte seulement pour votre dossier."},
+  {id:'email', label:'Courriel (optionnel)', type:'email', req:false, ph:'ex. vous@exemple.com', hint:'Pour vous joindre au sujet de votre dossier.'} // déc. 2026 : après le cell, facultatif
  ]}
 ];
 function visibleQs(step, a){ return STEPS[step].qs.filter(q=>!q.show || q.show(a)); }
 const EMAIL_RX=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-function answered(q,a){ const v=a[q.id]; if(q.id==='roulable') return v==='Oui'; /* aucune offre si le véhicule ne roule pas */ if(!q.req) return true; if(q.type==='multi') return Array.isArray(v)&&v.length>0;
+function answered(q,a){ const v=a[q.id]; if(q.id==='roulable') return v==='Oui'; /* aucune offre si le véhicule ne roule pas */ if(q.type==='email' && String(v||'').trim() && !EMAIL_RX.test(String(v).trim())) return false; /* courriel facultatif, mais valide s'il est rempli */ if(!q.req) return true; if(q.type==='multi') return Array.isArray(v)&&v.length>0;
   if(q.id==='nom') return String(v||'').trim().split(/\s+/).filter(w=>w.length>1).length>=2;
   if(q.id==='cell') return String(v||'').replace(/\D/g,'').length>=10;
   if(q.id==='email') return EMAIL_RX.test(String(v||'').trim());

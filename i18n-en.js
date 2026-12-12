@@ -939,6 +939,7 @@ window.I18N_EN = {
 "Entrez un nombre, par exemple 84 500.": "Enter a number, for example 84,500.",
 "Bonjour ! Moi c'est Julia de Shopicar. Je peux vous aider avec votre offre, vos documents ou votre cueillette. Qu'est-ce que je peux faire pour vous ?": "Hello! I'm Julia from Shopicar. I can help you with your offer, your documents or your pickup. What can I do for you?",
 "Courriel": "Email",
+"Courriel (optionnel)": "Email (optional)",
 "ex. vous@exemple.com": "e.g. you@example.com",
 "Pour vous joindre au sujet de votre dossier.": "To reach you about your file.",
 "Entrez une adresse courriel valide (ex. vous@exemple.com).": "Enter a valid email address (e.g. you@example.com).",
