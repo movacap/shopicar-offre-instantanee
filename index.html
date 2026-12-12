@@ -2238,11 +2238,12 @@ function vAdminFunnel(){ const d=FN.data, st=(d&&d.steps)||{}; const pct=(n,t)=>
   return `${topbar('Entonnoir du formulaire','tab-garage')}
   <div class="wrap"><span class="stat info">Super Admin seulement</span>
     <div class="g-filt">${[[7,'7 jours'],[30,'30 jours'],[90,'90 jours']].map(([v,l])=>`<button class="chip ${FN.days===v?'on':''}" data-act="fn-days" data-v="${v}">${l}</button>`).join('')}</div>
-    <div class="g-filt">${[['','Tous'],['direct','Site Shopicar'],['partenaire','Liens partenaires']].map(([v,l])=>`<button class="chip ${FN.flow===v?'on':''}" data-act="fn-flow" data-v="${v}">${l}</button>`).join('')}<button class="chip ${FN.internal?'on':''}" data-act="fn-int">Inclure l'équipe (tests)</button></div>
+    <div class="g-filt">${[['','Tous'],['direct','Site Shopicar'],['partenaire','Liens partenaires']].map(([v,l])=>`<button class="chip ${FN.flow===v?'on':''}" data-act="fn-flow" data-v="${v}">${l}</button>`).join('')}</div>
+    <div class="g-filt"><button class="chip ${FN.internal?'on':''}" data-act="fn-int">${FN.internal?'✓ ':''}Inclure l'équipe (tests)</button></div>
     ${FN.busy?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement…</span></div></div>`:''}
     ${FN.err?`<p style="color:var(--bad)">${esc(FN.err)}</p>`:''}
     ${d?`<div class="card"><h3>Formulaires commencés : <span class="num">${d.total}</span></h3>
-      <p class="muted small" style="margin:0">Abandonnés avant l'offre : <b class="num">${d.lost_total}</b> (${pct(d.lost_total,d.total)}), dont <b class="num">${d.lost_with_phone}</b> avec un cellulaire confirmé. Les stats commencent le 11 décembre 2026 : avant, les abandons n'étaient pas enregistrés.</p>
+      <p class="muted small" style="margin:0">Abandonnés avant l'offre (aucune activité depuis 30 min) : <b class="num">${d.lost_total}</b> (${pct(d.lost_total,d.total)}), dont <b class="num">${d.lost_with_phone}</b> avec un cellulaire confirmé. Les stats commencent le 11 décembre 2026 : avant, les abandons n'étaient pas enregistrés.</p>
       <table class="small" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Étape</th><th style="text-align:right">Dossiers</th><th style="text-align:right">% du départ</th><th style="text-align:right">Perdus</th></tr></thead><tbody>${rows}</tbody></table>
       ${other?`<ul class="clean small">${other}</ul>`:''}</div>
     <div class="card"><h3>Où les gens abandonnent</h3><p class="muted small" style="margin:0">Dernière question affichée avant de quitter (dossiers sans offre).</p>
