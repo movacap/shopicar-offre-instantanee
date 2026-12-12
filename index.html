@@ -2721,7 +2721,7 @@ document.addEventListener('click', async e=>{
   else if(a==='rdv-save'){ saveRdv(); }
   else if(a==='close'){ if(el.classList.contains('sheet-bg') && e.target!==el) return; $('#modal').innerHTML=''; } // fond : fermer seulement si on touche le fond lui-même
   else if(a==='julia'){ openJulia(); }
-  else if(a==='julia-novin'){ openJulia(); jiStart(true); }
+  else if(a==='julia-novin'){ openJulia(null,true); jiStart(true); }
   else if(a==='ji-start'){ jiStart(false); }
   else if(a==='ji-pick'){ jiPick(el.dataset.v); }
   else if(a==='ji-multi-ok'){ jiMultiOk(); }
@@ -3112,7 +3112,7 @@ function juliaContext0(c){
     return `Dossier du client : ${vTitle(c.vehicle)} ${c.vehicle.trim||''}, ${c.answers.km} km, NIV ${c.vin}, ${(c.photos||[]).length} photo(s). Offre initiale Shopicar : ${money(c.estimate)} (offre initiale conditionnelle suite à la réception des photos et dommages; pas une offre garantie, le prix final peut être plus haut ou plus bas). ${c.status==='recherche'?(b?`Shopicar cherche le meilleur prix; meilleure offre validée jusqu'ici : ${money(b.amount)}.`:'Shopicar cherche le meilleur prix; aucune offre validée pour l\'instant.'):'Le client n\'a pas encore lancé la recherche du meilleur prix (bouton « Obtenir mon meilleur prix Shopicar »). Encourage-le à ajouter des photos (avant, arrière, côtés, tableau de bord, dommages) s\'il n\'en a pas.'} Ne donne jamais d'autre montant que ceux-ci.`; }
   if(c.estimate) return `Dossier du client : ${vTitle(c.vehicle)} ${c.vehicle.trim||''}, ${c.answers.km} km, NIV ${c.vin}. Offre initiale : ${money(c.estimate)}. Meilleure offre Shopicar (offre ferme) : ${money(c.finalOffer||c.offer)} (statut : ${statusInfo(c).txt}), valide jusqu'au ${new Date(c.expiresAt).toLocaleString(LOC())}.${bonusLive(c)?` Bonus de ${money(BONUS_24H)} si le client accepte avant le ${new Date(bonusEnd(c)).toLocaleString(LOC())} (24 h après l'offre officielle).`:''} Pour accepter : bouton « Accepter mon offre et prendre rendez-vous »; pour un humain : « Parler à un conseiller Shopicar ».`;
   return `Dossier du client : ${vTitle(c.vehicle)} ${c.vehicle.trim||''}, ${c.answers.km} km, NIV ${c.vin}. Offre Shopicar : ${money(c.finalOffer||c.offer)} (statut : ${statusInfo(c).txt}), valide jusqu'au ${new Date(c.expiresAt).toLocaleString(LOC())}. Calcul : wholesale ${money(c.valuation.wholesale_final)} moins frais Shopicar ${money(c.fee||FEE)}. Bonus de ${money(BONUS_24H)} si acceptée dans les 24 h suivant l'offre.`; }
-function openJulia(prefill){ if(!S.chat.length) S.chat.push({role:'assistant',content:`Bonjour${S.current&&S.current.answers.prenom?' '+S.current.answers.prenom:''} ! Moi c'est Julia de Shopicar. Je peux vous aider avec votre offre, vos documents ou votre cueillette. Qu'est-ce que je peux faire pour vous ?`});
+function openJulia(prefill, evalOnly){ if(!S.chat.length && !evalOnly) S.chat.push({role:'assistant',content:`Bonjour${S.current&&S.current.answers.prenom?' '+S.current.answers.prenom:''} ! Moi c'est Julia de Shopicar. Je peux vous aider avec votre offre, vos documents ou votre cueillette. Qu'est-ce que je peux faire pour vous ?`});
   renderJulia(); if(prefill){ $('#jin').value=prefill; sendJulia(); } }
 function renderJulia(typing){ typing = typing || S.chat.some(m=>m.hide); $('#modal').innerHTML=`<div class="sheet-bg" data-act="close"><div class="sheet" style="height:86%">
   <div class="hd"><div style="display:flex;gap:10px;align-items:center"><div class="julia-av">J</div><div><b>Julia</b><div class="muted small">Shopicar · répond par texto</div></div></div><button class="x" data-act="close" aria-label="Fermer">×</button></div>
@@ -3230,7 +3230,7 @@ function jiNext(){ const d=JI.d, v=d.vehicle, a=d.answers;
   return '_done'; }
 function jiStart(noVin){ const d=newDraft(); d._julia=true; JI={ d, cur:null, multi:[], asked:{}, vinDone:false, trimDone:false, optDone:false };
   S.draft=d; fnl('julia_ouvert');
-  jiSay(noVin ? 'Pas de souci, je vous aide.' : 'Parfait! Quelques questions rapides et je vous donne votre offre.');
+  jiSay(S.chat.length ? 'Parfait, commençons par votre véhicule.' : 'Bonjour! Je suis Julia. Commençons par votre véhicule.');
   jiAsk(); } // NIV facultatif chez Julia (déc. 2026)
 function jiStop(){ fnl(null); fnl('julia_arrete'); JI=null; jiSay('D\'accord, j\'arrête l\'évaluation. Vous pouvez la reprendre quand vous voulez.'); renderJulia(); }
 function jiPick(v){ const id=JI&&JI.cur; if(!id) return; const t=jiType(id);

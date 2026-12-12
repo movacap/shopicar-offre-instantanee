@@ -2,6 +2,8 @@
    exact : texte français → anglais. rules : gabarits avec parties variables ($1, $2…). Régénérer avec i18n/build.py. */
 window.I18N_EN = {
 "exact": {
+"Parfait, commençons par votre véhicule.": "Great, let's start with your vehicle.",
+"Bonjour! Je suis Julia. Commençons par votre véhicule.": "Hi! I'm Julia. Let's start with your vehicle.",
 "Quel est votre NIV ?": "What is your VIN?",
 "17 caractères. Sur la porte côté conducteur, au bas du pare-brise ou sur votre carte d'assurance.": "17 characters. On the driver's door jamb, at the bottom of the windshield or on your insurance card.",
 "Pas de souci, je vous aide.": "No problem, I'll help you.",
