@@ -62,7 +62,7 @@ export default async function handler(req, res) {
       p_sid: sid, p_step: step, p_last_q: str(b.last_q, 40) && /^[a-zA-Z_]{1,40}$/.test(b.last_q) ? b.last_q : null,
       p_vin: vin && /^[A-HJ-NPR-Z0-9]{11,17}$/i.test(vin) ? vin.toUpperCase() : null,
       p_vehicle: str(b.vehicle, 120), p_phone: (me && me.phone) || null, p_email: (me && me.email) || str(b.email, 120),
-      p_source: src ? { qr: str(src.qr, 20), utm_source: str(src.utm_source, 120), utm_medium: str(src.utm_medium, 120), utm_campaign: str(src.utm_campaign, 120), referrer: str(src.referrer, 200), landing: str(src.landing, 200) } : null,
+      p_source: src ? { qr: str(src.qr, 20), utm_source: str(src.utm_source, 120), utm_medium: str(src.utm_medium, 120), utm_campaign: str(src.utm_campaign, 120), referrer: str(src.referrer, 200), landing: str(src.landing, 200), click: str(src.click, 10), via_site: !!src.via_site } : null,
       p_lang: b.lang === 'en' ? 'en' : 'fr', p_flow: b.flow === 'partenaire' ? 'partenaire' : 'direct',
       p_demo: !!b.demo, p_internal: !!(me && me.admin),
     });

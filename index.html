@@ -655,14 +655,23 @@ const LEAD_SOURCE = (()=>{ const K='sc_source', TTL=30*864e5;
   try{ const q=new URLSearchParams(location.search); const pick=k=>(q.get(k)||'').slice(0,120);
     const fresh={ qr:/^[a-zA-Z0-9]{6,16}$/.test(q.get('qr')||'')?q.get('qr'):'', utm_source:PARTNER_TOKEN?'partenaire':pick('utm_source'), utm_medium:PARTNER_TOKEN?'partner':pick('utm_medium'), utm_campaign:PARTNER_TOKEN||pick('utm_campaign'),
       referrer:(document.referrer||'').slice(0,200), landing:(location.pathname+location.search).slice(0,200), at:new Date().toISOString() };
+    // Déc. 2026 : clic de pub sans utm (identifiant ajouté par Google Ads, Facebook ou Bing) → « Google · Pub », etc.
+    const clk = q.get('gclid')?'gclid':q.get('gbraid')?'gbraid':q.get('wbraid')?'wbraid':q.get('fbclid')?'fbclid':q.get('msclkid')?'msclkid':'';
+    if(clk && !PARTNER_TOKEN){ fresh.click=clk; if(!fresh.utm_source){ fresh.utm_source=clk==='fbclid'?'facebook':clk==='msclkid'?'bing':'google'; } if(!fresh.utm_medium && clk!=='fbclid') fresh.utm_medium='cpc'; }
+    // Visite arrivée par une page du site shopicar.com (pub, recherche…) : le site garde la provenance (sc_site_source) 30 jours
+    if(!fresh.qr && !fresh.utm_source && !PARTNER_TOKEN){ try{ const ss=JSON.parse(localStorage.getItem('sc_site_source')||'null');
+      if(ss && Date.now()-Date.parse(ss.at||0)<TTL && (ss.utm_source||ss.click||ss.referrer)){ const c=ss.click||'';
+        Object.assign(fresh,{ utm_source:(ss.utm_source||(c==='fbclid'?'facebook':c==='msclkid'?'bing':c?'google':'')).slice(0,120), utm_medium:(ss.utm_medium||(c&&c!=='fbclid'?'cpc':'')).slice(0,120),
+          utm_campaign:String(ss.utm_campaign||'').slice(0,120), click:c, referrer:String(ss.referrer||fresh.referrer).slice(0,200), landing:String(ss.landing||'').slice(0,200), via_site:true });
+        if(!fresh.utm_source) delete fresh.utm_source; } }catch(e){} }
     let old=null; try{ old=JSON.parse(localStorage.getItem(K)||'null'); }catch(e){}
     if(old && Date.now()-Date.parse(old.at||0)>TTL) old=null;
     // Déc. 2026 : la source d'un partenaire (lien ou QR partenaire) ne vaut que dans le parcours partenaire.
     // Une visite directe sur shopicar.com depuis le même appareil n'hérite plus de « OK Pneus Hamel » ou autre partenaire.
     const isPartnerSrc = o => o && (o.utm_source==='partenaire' || /\/(partenaire|partner)\//.test(o.landing||''));
     if(!PARTNER_TOKEN && isPartnerSrc(old)){ old=null; try{ localStorage.removeItem(K); }catch(e){} }
-    if(fresh.qr || fresh.utm_source){ if(!old || !old.qr || fresh.qr || PARTNER_TOKEN){ try{ localStorage.setItem(K,JSON.stringify(fresh)); }catch(e){} return fresh; } }
-    return old;
+    if(fresh.qr || fresh.utm_source || fresh.via_site){ if(!old || !old.qr || fresh.qr || PARTNER_TOKEN){ try{ localStorage.setItem(K,JSON.stringify(fresh)); }catch(e){} return fresh; } }
+    return old || (/^https?:\/\//.test(fresh.referrer) && !/shopicar\.com/i.test(fresh.referrer) ? fresh : null);
   }catch(e){ return null; } })();
 const DEMO_OFFERS = (()=>{ const def=DEMO_DEFAULT_HOSTS.includes(location.hostname); try{ const q=new URLSearchParams(location.search).get('demo'); if(q==='1') localStorage.setItem('sc_demo','1'); if(q==='0') localStorage.setItem('sc_demo','0'); const v=localStorage.getItem('sc_demo'); return v==='1' || (v===null && def); }catch(e){ return /[?&]demo=1/.test(location.search) || (def && !/[?&]demo=0/.test(location.search)); } })();
 const LEAD_POLL_MS = 8000;
@@ -2252,7 +2261,7 @@ function fnSrcLabel(k){ const nm=(FN.names||{})[k];
   if(k==='direct') return 'Site Shopicar (direct)';
   if(k.startsWith('p:')) return nm?`${nm} (partenaire)`:'Lien partenaire';
   if(k.startsWith('qr:')) return nm||`QR ${k.slice(3)}`;
-  if(k.startsWith('u:')) return utmSrcName(k.slice(2))||k.slice(2);
+  if(k.startsWith('u:')){ const [u,pub]=k.slice(2).split('|'); return (utmSrcName(u)||u)+(pub?' · Pub':''); }
   if(k.startsWith('ref:')) return k.slice(4);
   return k; }
 const fnPct=(n,t)=>t?Math.round(100*n/t):0;
@@ -2261,7 +2270,7 @@ function fnDaysSVG(byDay, days){ const m={}; (byDay||[]).forEach(x=>m[x.d]=x); c
   for(let i=days-1;i>=0;i--){ const d=new Date(t.getFullYear(),t.getMonth(),t.getDate()-i); const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); L.push({k,d,n:(m[k]||{}).n||0,o:(m[k]||{}).o||0}); }
   const W=340,H=150,pl=26,pb=20,pt=8,iw=W-pl-6,ih=H-pb-pt; const max=Math.max(1,...L.map(x=>x.n)); const top=max<=4?max:Math.ceil(max/4)*4; const bw=iw/L.length; const gap=Math.min(2,bw*.25); const w=Math.max(1,bw-gap);
   const y=v=>pt+ih-ih*v/top; const fmt=d=>d.toLocaleDateString(LOC(),{day:'numeric',month:'short'});
-  const grid=[0,top/2,top].map(v=>`<line x1="${pl}" x2="${W-6}" y1="${y(v)}" y2="${y(v)}" stroke="#e5e7eb" stroke-width="1"/><text x="${pl-5}" y="${y(v)+3}" text-anchor="end" font-size="9" fill="#6b7280">${Math.round(v)}</text>`).join('');
+  const grid=(top%2?[0,top]:[0,top/2,top]).map(v=>`<line x1="${pl}" x2="${W-6}" y1="${y(v)}" y2="${y(v)}" stroke="#e5e7eb" stroke-width="1"/><text x="${pl-5}" y="${y(v)+3}" text-anchor="end" font-size="9" fill="#6b7280">${Math.round(v)}</text>`).join('');
   const bars=L.map((x,i)=>{ const X=pl+i*bw+gap/2; const r=Math.min(3,w/2);
     const bar=(v,c)=>v?`<path d="M${X},${y(0)} V${y(v)+r} q0,-${r} ${r},-${r} h${w-2*r} q${r},0 ${r},${r} V${y(0)} Z" fill="${c}"/>`:'';
     return `<g class="fn-col"><rect x="${pl+i*bw}" y="${pt}" width="${bw}" height="${ih}" fill="transparent"/>${bar(x.n,'#5AB0F5')}${bar(x.o,'#00539B')}<title>${fmt(x.d)} : ${x.n} commencé${x.n>1?'s':''} · ${x.o} offre${x.o>1?'s':''} affichée${x.o>1?'s':''}</title></g>`; }).join('');
