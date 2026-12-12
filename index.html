@@ -234,6 +234,12 @@ a.btn,a.btn:visited{text-decoration:none}
 .deal.acc{background:#dcfce7;color:#166534;border:1px solid #86efac}.deal.val{background:#fef3c7;color:#92400e;border:1px solid #fcd34d}
 .deal.firm{background:#dbeafe;color:#1e3a8a;border:1px solid #93c5fd}.deal.ctr{background:#ede9fe;color:#5b21b6;border:1px solid #c4b5fd}
 .deal.est{background:#ffedd5;color:#9a3412;border:1px solid #fdba74}.deal.ini{background:#f1f5f9;color:#334155;border:1px solid #cbd5e1}
+.ld-filt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;min-width:0}
+.ld-filt label{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;color:var(--mut,#737373);font-weight:500}
+.ld-filt select.inp{padding:9px 10px;font-size:14px;width:100%;min-width:0;text-overflow:ellipsis}
+.ld-tog{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+@media (max-width:600px){.ld-filt{grid-template-columns:1fr 1fr}.ld-filt label:first-child{grid-column:1/-1}}
+.deal{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .deal.bad{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
 .hist{display:grid;gap:0;margin:0;padding:0;list-style:none}.hist li{display:grid;grid-template-columns:132px 1fr;gap:10px;padding:9px 0;border-top:1px solid #f0f0f0;font-size:14px}
 .hist li:first-child{border-top:0}.hist .t{color:#737373;font-size:12.5px}.hist .by{color:#737373;font-size:12.5px}
@@ -1959,9 +1965,12 @@ function vAdminLeads(){ const ALL=LD.items; const L=ALL.filter(x=>ldPass(x));
   <div class="wrap"><span class="stat info">Super Admin seulement</span>
     <p class="muted small" style="margin:0">Toutes les estimations faites dans l'app, les plus récentes d'abord. Touchez un lead pour voir les comparables, le calcul exact et pourquoi il est passé en soumission.</p>
     <div style="display:flex;gap:8px"><input id="ldQ" class="inp" placeholder="NIV, marque, modèle, prénom, cellulaire, code postal" value="${esc(LD.q)}" onkeydown="if(event.key==='Enter'){event.preventDefault();document.querySelector('[data-act=ld-search]').click()}" style="padding:11px 14px"><button class="btn pri" data-act="ld-search" style="width:auto;padding:0 18px">Chercher</button></div>
-    <div class="g-filt"><button class="chip ${LD.demo?'on':''}" data-act="ld-demo">${LD.demo?'✓ ':''}Inclure la démo</button><button class="chip ${LD.archived?'on':''}" data-act="ld-arch">${LD.archived?'✓ ':''}Inclure les archivés</button></div>
-    <div class="g-filt">${LD_CATS.map(([k,l])=>`<button class="chip ${LD.f.cat===k?'on':''}" data-act="ld-f" data-k="cat" data-v="${k}">${esc(l)} · ${cnt('cat',k)}</button>`).join('')}</div>
-    <div class="g-filt">${LD_PATHS.map(([k,l])=>`<button class="chip ${LD.f.path===k?'on':''}" data-act="ld-f" data-k="path" data-v="${k}">${esc(l)}</button>`).join('')}${LD_PERS.map(([k,l])=>`<button class="chip ${LD.f.per===k?'on':''}" data-act="ld-f" data-k="per" data-v="${k}">${esc(l)}</button>`).join('')}</div>
+    <div class="ld-filt">
+      <label><span>Étape</span><select class="inp" onchange="LD.f.cat=this.value;rerender()">${LD_CATS.map(([k,l])=>`<option value="${k}" ${LD.f.cat===k?'selected':''}>${esc(l)} (${cnt('cat',k)})</option>`).join('')}</select></label>
+      <label><span>Parcours</span><select class="inp" onchange="LD.f.path=this.value;rerender()">${LD_PATHS.map(([k,l])=>`<option value="${k}" ${LD.f.path===k?'selected':''}>${esc(l)} (${cnt('path',k)})</option>`).join('')}</select></label>
+      <label><span>Période</span><select class="inp" onchange="LD.f.per=this.value;rerender()">${LD_PERS.map(([k,l])=>`<option value="${k}" ${LD.f.per===k?'selected':''}>${esc(l)} (${cnt('per',k)})</option>`).join('')}</select></label>
+    </div>
+    <div class="ld-tog"><button class="chip ${LD.demo?'on':''}" data-act="ld-demo">${LD.demo?'✓ ':''}Démo</button><button class="chip ${LD.archived?'on':''}" data-act="ld-arch">${LD.archived?'✓ ':''}Archivés</button>${LD.f.cat!=='all'||LD.f.path!=='all'||LD.f.per!=='all'?`<button class="lnk" data-act="ld-f-reset">Effacer les filtres</button>`:''}</div>
     <p class="small muted" style="margin:0">${L.length} lead${L.length>1?'s':''} affiché${L.length>1?'s':''} sur ${ALL.length} chargé${ALL.length>1?'s':''}${LD.next?' · « Charger plus » pour les plus anciens':''}</p>
     ${LD.err?`<p style="color:var(--bad)">${esc(LD.err)}</p>`:''}
     ${!LD.busy&&!L.length&&!LD.err?`<p class="muted">${ALL.length?'Aucun lead pour ces filtres.':'Aucun lead.'}</p>`:''}
@@ -2428,7 +2437,7 @@ document.addEventListener('click', async e=>{
   else if(a==='dp-save'){ saveDropoffUI(); }
   else if(a==='admin-leads'){ if(!IS_ADMIN) return; go('admin-leads'); loadLeadsUI(false); }
   else if(a==='ld-search'){ if(!IS_ADMIN) return; LD.q=(($('#ldQ')||{}).value||'').trim(); loadLeadsUI(false); }
-  else if(a==='ld-f'){ LD.f[el.dataset.k]=el.dataset.v; rerender(); }
+  else if(a==='ld-f-reset'){ LD.f={cat:'all', path:'all', per:'all'}; rerender(); }
   else if(a==='ld-demo'){ LD.demo=!LD.demo; loadLeadsUI(false); }
   else if(a==='ld-arch'){ LD.archived=!LD.archived; loadLeadsUI(false); }
   else if(a==='ld-more'){ loadLeadsUI(true); }
