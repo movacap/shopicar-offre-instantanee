@@ -548,6 +548,28 @@ details.details:not([open]){gap:0}
 .fn-stack{display:flex;gap:2px;height:22px;min-width:6px}.fn-stack i{display:block;height:100%;border-radius:6px;min-width:0}
 .fn-rec{display:flex;flex-direction:column;gap:2px;padding-top:8px;border-top:1px solid var(--line,#eee)}
 .fn-col:hover path{opacity:.8}
+@media (max-width:760px){.sa-btn{display:none!important}}
+.sa-top{background:var(--acc)!important;color:#fff!important;border-color:var(--acc)!important}
+.sa-btn{width:40px;height:40px;border-radius:999px;border:1px solid var(--line,#e5e7eb);background:var(--acc);color:#fff;display:grid;place-items:center;margin-right:8px;cursor:pointer}
+.sa-bar{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border:0;border-radius:18px;background:linear-gradient(135deg,var(--acc),#005fb0);color:#fff;text-align:left;cursor:pointer;box-shadow:0 6px 18px rgba(0,144,255,.25)}
+.sa-bar-ic{width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.18);display:grid;place-items:center;font-size:18px}
+.sa-bar-tx{flex:1;display:flex;flex-direction:column}.sa-bar-tx b{font-size:16px}.sa-bar-tx small{font-size:13px;opacity:.85}
+.sa-bar-go{font-weight:700;font-size:14px;background:rgba(255,255,255,.18);padding:8px 12px;border-radius:999px}
+.sheet-bg.sa-bg{z-index:1000;align-items:stretch;justify-content:flex-end;padding:0;background:rgba(0,0,0,0);transition:background .25s ease}
+.sa-bg.open{background:rgba(0,0,0,.4)}
+.sa-panel{width:min(360px,88vw);height:100%;background:var(--bg,#fff);display:flex;flex-direction:column;box-shadow:-12px 0 40px rgba(0,0,0,.18);transform:translateX(100%);transition:transform .28s cubic-bezier(.2,.8,.2,1);padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+.sa-bg.open .sa-panel{transform:none}
+.sa-hd{display:flex;justify-content:space-between;align-items:flex-start;padding:22px 20px 14px;background:linear-gradient(135deg,var(--acc),#005fb0);color:#fff}
+.sa-kick{font-size:12px;text-transform:uppercase;letter-spacing:.08em;opacity:.85}.sa-who{font-size:19px;font-weight:700;margin-top:2px}
+.sa-x{width:34px;height:34px;border-radius:999px;border:0;background:rgba(255,255,255,.2);color:#fff;font-size:15px;cursor:pointer}
+.sa-nav{flex:1;overflow:auto;padding:8px 12px}
+.sa-grp{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:14px 8px 6px}
+.sa-it{display:flex;align-items:center;gap:12px;width:100%;padding:12px 10px;border:0;border-radius:14px;background:transparent;text-align:left;cursor:pointer;color:inherit}
+.sa-it:hover{background:#f3f6fa}.sa-it.on{background:var(--acc-soft,#e6f4ff)}.sa-it.on b{color:#005fb0}
+.sa-ic{width:40px;height:40px;border-radius:12px;background:#f1f4f8;display:grid;place-items:center;font-size:19px;flex:none}.sa-it.on .sa-ic{background:#fff}
+.sa-tx{flex:1;display:flex;flex-direction:column;min-width:0}.sa-tx b{font-size:15px}.sa-tx small{font-size:12.5px;color:var(--muted);line-height:1.3}
+.sa-ch{color:var(--muted);font-size:20px}
+.sa-ft{border-top:1px solid var(--line,#eee);padding:8px 12px 14px}
 </style>
 </head>
 <body>
@@ -627,7 +649,7 @@ function renderSiteHeader(){ const el=document.getElementById('site-hd'); if(!el
   el.innerHTML=`<div class="shd-in">
   <div class="shd-brand"><a href="${n.home[0]}" title="${n.home[1]}" class="shd-logo"><img src="${BASE}/shopicar-logo-black.png" alt="Shopicar Logo"></a>
     <span class="shd-sep" aria-hidden="true"></span>${PARTNER ? (PARTNER.logo ? `<img class="shd-plogo" src="${esc(PARTNER.logo)}" alt="${esc(PARTNER.name||'')}">` : `<span class="shd-garage">${esc(PARTNER.name||'')}</span>`) : `<a href="${sectionUrl('garage')}" class="shd-garage" data-act="tab-garage">${EN()?'My garage':'Mon garage'}</a>`}</div>
-  <div class="shd-rt">${profileBtn()}<a href="/${other}/garage/" class="shd-lang" data-act="lang" data-lang="${other}" hreflang="${EN()?'fr-CA':'en-CA'}"><span class="ln-full">${n.other}</span><span class="ln-short">${EN()?'FR':'EN'}</span></a></div>
+  <div class="shd-rt">${IS_ADMIN&&!PARTNER?`<button class="sa-btn" data-act="sa-menu" aria-label="Menu Super Admin" title="Menu Super Admin"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>`:''}${profileBtn()}<a href="/${other}/garage/" class="shd-lang" data-act="lang" data-lang="${other}" hreflang="${EN()?'fr-CA':'en-CA'}"><span class="ln-full">${n.other}</span><span class="ln-short">${EN()?'FR':'EN'}</span></a></div>
   </div>`; }
 document.addEventListener('click', e=>{ if(e.target.closest('.shd-garage')) e.preventDefault(); }, true); // « Mon garage » : ouvre l'onglet sans recharger
 /* Adresses directes des sections (conventions du site : chemin traduit) : /fr-ca/garage/mon-garage, /en-ca/garage/my-garage,
@@ -1058,7 +1080,7 @@ function render(){ try{ confPersist(); }catch(e){} try{ document.body.classList.
   try{ fnlScreen(); }catch(e){}
 }
 function topbar(title, back){ if(!back) return ''; // sous-barre seulement pour revenir en arrière (étape en cours); Mon profil est dans l'en-tête
-  return `<div class="top"><button class="back" data-act="${back}" aria-label="Retour">‹</button>${title?`<div style="font-weight:700">${esc(title)}</div>`:''}<span style="width:36px"></span></div>`; }
+  return `<div class="top"><button class="back" data-act="${back}" aria-label="Retour">‹</button>${title?`<div style="font-weight:700">${esc(title)}</div>`:''}${IS_ADMIN&&['admin-leads','admin-lead','admin-funnel','admin-cancels','admin-dropoff','admin-users','settings'].includes(S.screen)?`<button class="back sa-top" data-act="sa-menu" aria-label="Menu Super Admin"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>`:'<span style="width:36px"></span>'}</div>`; }
 const PROFILE_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>';
 const profileBtn = () => { const pv=PV.get(); const on=!!(pv&&pv.token); return `<button class="pf-btn${on?' on':''}" data-act="profile-open" aria-label="${EN()?'My profile':'Mon profil'}">${PROFILE_ICON}</button>`; };
 
@@ -1874,8 +1896,7 @@ function garageCard(c){ const st=statusInfo(c); const noArch=!c.archived && hasC
 function vGarage(){ const all=S.cars.slice().sort((a,b)=>b.createdAt-a.createdAt); const cars=all.filter(c=>!c.archived), arch=all.filter(c=>c.archived); const pv=PV.get(); const gf=S.gf||(GROUPS.map(g=>g[0]).find(k=>cars.some(c=>carGroup(c)===k))||'encours'); const shown=cars.filter(c=>carGroup(c)===gf);
   return `${topbar()}
   <div class="wrap garage ${!(pv&&pv.token)&&!cars.length&&!IS_ADMIN?'solo':''}">
-    ${IS_ADMIN?`<div class="card" style="border-color:var(--acc);gap:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span class="stat info">Mode Super Admin actif</span><span class="small muted">${ADMIN_ME?esc(ADMIN_ME.name||ADMIN_ME.email||fmtCell(ADMIN_ME.phone)):''}</span></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="admin-leads" style="width:auto;padding:0 18px">📥 Leads entrants</button><button class="btn sec" data-act="admin-funnel" style="width:auto;padding:0 18px">📊 Entonnoir du formulaire</button><button class="btn sec" data-act="admin-cancels" style="width:auto;padding:0 18px">🛑 Annulations</button><button class="btn sec" data-act="admin-dropoff" style="width:auto;padding:0 18px">📍 Points de dépôt</button><button class="btn sec" data-act="admin-settings" style="width:auto;padding:0 18px">⚙️ Réglages</button><button class="btn sec" data-act="admin-users" style="width:auto;padding:0 18px">👤 Super Admins</button></div></div>`:''}
+    ${IS_ADMIN?`<button class="sa-bar" data-act="sa-menu"><span class="sa-bar-ic">⚡</span><span class="sa-bar-tx"><b>Mode Super Admin</b><small>${ADMIN_ME?esc(ADMIN_ME.name||ADMIN_ME.email||fmtCell(ADMIN_ME.phone)):'Outils internes'}</small></span><span class="sa-bar-go">Menu ›</span></button>`:''}
     ${pv&&pv.token?'':`<div class="card"><h3>Retrouvez toutes vos autos</h3><p class="muted small" style="margin:0">Connectez-vous avec votre cellulaire pour voir votre garage sur tous vos appareils.</p><button class="btn sec" data-act="login">Me connecter avec mon cellulaire</button></div>`}
     ${!S.loaded?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement de votre garage…</span></div></div>`:''}
     ${S.loaded&&!cars.length?`<div class="card empty"><h2>${arch.length?'Aucune auto active':'Votre garage est vide'}</h2><p class="muted" style="margin:0">Ajoutez votre auto pour recevoir une offre et suivre sa valeur.</p><button class="btn pri" data-act="start">Ajouter mon auto</button></div>`:''}
@@ -1887,10 +1908,7 @@ function vGarage(){ const all=S.cars.slice().sort((a,b)=>b.createdAt-a.createdAt
     ${cars.length&&matchMedia('(hover:none)').matches?`<p class="swipe-hint">Glissez une auto vers la gauche pour l'archiver.</p>`:''}
     ${cars.length?`<button class="btn sec" data-act="start">+ Ajouter une autre auto</button>`:''}
     ${arch.length?`<button class="btn ghost" data-act="show-arch">${S.showArch?'Masquer':'Voir'} les autos archivées (${arch.length})</button>${S.showArch?arch.map(garageCard).join(''):''}`:''}
-    ${IS_ADMIN?`<button class="btn sec" data-act="admin-leads">📥  Leads entrants (Super Admin)</button>`:''}
-    ${IS_ADMIN?`<button class="btn sec" data-act="admin-funnel">📊  Entonnoir du formulaire (Super Admin)</button>`:''}
-    ${IS_ADMIN?`<button class="btn sec" data-act="admin-cancels">🛑  Demandes d'annulation (Super Admin)</button>`:''}
-    ${IS_ADMIN?`<button class="btn sec" data-act="admin-settings">⚙️  Réglages Super Admin (parcours rapide et marge)</button>`:''}
+    ${IS_ADMIN?`<button class="btn sec" data-act="sa-menu">⚡  Menu Super Admin</button>`:''}
   </div>`; }
 
 /* ============ SUPER ADMIN : LEADS ENTRANTS (déc. 2026) ============
@@ -2140,10 +2158,7 @@ function vProfile(){ const pv=PV.get(); const on=!!(pv&&pv.token);
     ${on?`${profileCardHTML()}
       <div class="acct"><span>Connecté · <b class="num">${esc(fmtCell(pv.phone))}</b></span><button class="lnk small" data-act="logout">Me déconnecter</button></div>`
       :`<div class="card"><h3>Connectez-vous</h3><p class="muted small" style="margin:0">Connectez-vous avec votre cellulaire pour voir votre profil et votre garage sur tous vos appareils.</p><button class="btn pri" data-act="login">Me connecter avec mon cellulaire</button></div>`}
-    ${IS_ADMIN?`<button class="btn sec" data-act="admin-leads">📥  Leads entrants (Super Admin)</button>`:''}
-    ${IS_ADMIN?`<button class="btn sec" data-act="admin-funnel">📊  Entonnoir du formulaire (Super Admin)</button>`:''}
-    ${IS_ADMIN?`<button class="btn sec" data-act="admin-cancels">🛑  Demandes d'annulation (Super Admin)</button>`:''}
-    ${IS_ADMIN?`<button class="btn sec" data-act="admin-settings">⚙️  Réglages Super Admin (parcours rapide et marge)</button>`:''}
+    ${IS_ADMIN?`<button class="btn sec" data-act="sa-menu">⚡  Menu Super Admin</button>`:''}
   </div>`; }
 
 /* ============ SUPER ADMIN : POINTS DE DÉPÔT (api/dropoff.js?admin=1) ============
@@ -2243,6 +2258,20 @@ async function decideCancelGo(id, v, btn){ const note=(($('#caNote')||{}).value|
     if(S.cars.some(c=>c.id===id)){ syncing=false; syncGarage(false); } }
   catch(e){ toast('Erreur : '+e.message); if(btn){ btn.disabled=false; btn.textContent='Réessayer'; } return; }
   loadCancelsUI(); }
+/* Menu Super Admin : panneau à droite (déc. 2026) */
+const SA_ITEMS = [
+  ['Suivi', [['admin-leads','📥','Leads entrants','Tous les dossiers de l\'app, calcul et historique'],['admin-funnel','📊','Entonnoir du formulaire','Étapes, abandons, provenance, Julia'],['admin-cancels','🛑','Annulations','Demandes d\'annulation des clients']]],
+  ['Configuration', [['admin-settings','⚙️','Réglages','Parcours rapide, marge, prix, offres dynamiques'],['admin-dropoff','📍','Points de dépôt','Agents et adresses de dépôt'],['admin-users','👤','Super Admins','Qui a accès à ces outils']]],
+];
+const SA_SCREEN = { 'admin-leads':['admin-leads','admin-lead'], 'admin-funnel':['admin-funnel'], 'admin-cancels':['admin-cancels'], 'admin-settings':['settings'], 'admin-dropoff':['admin-dropoff'], 'admin-users':['admin-users'] };
+function openSaMenu(){ if(!IS_ADMIN) return; const who=ADMIN_ME?esc(ADMIN_ME.name||ADMIN_ME.email||fmtCell(ADMIN_ME.phone)):'';
+  $('#modal').innerHTML=`<div class="sa-bg sheet-bg" data-act="close"><aside class="sa-panel" role="dialog" aria-modal="true" aria-label="Menu Super Admin">
+    <div class="sa-hd"><div><span class="sa-kick">Super Admin</span><div class="sa-who">${who||'Outils internes'}</div></div><button class="sa-x" data-act="close-modal" aria-label="Fermer">✕</button></div>
+    <nav class="sa-nav">${SA_ITEMS.map(([g,items])=>`<div class="sa-grp">${esc(g)}</div>${items.map(([act,ic,t,d])=>{ const on=(SA_SCREEN[act]||[]).includes(S.screen); return `<button class="sa-it${on?' on':''}" data-act="sa-go" data-v="${act}"><span class="sa-ic">${ic}</span><span class="sa-tx"><b>${esc(t)}</b><small>${esc(d)}</small></span><span class="sa-ch">›</span></button>`; }).join('')}`).join('')}</nav>
+    <div class="sa-ft"><button class="sa-it" data-act="sa-go" data-v="tab-garage"><span class="sa-ic">🚗</span><span class="sa-tx"><b>Retour à Mon garage</b></span><span class="sa-ch">›</span></button></div>
+  </aside></div>`;
+  requestAnimationFrame(()=>{ const b=$('.sa-bg'); if(b) b.classList.add('open'); }); }
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && $('.sa-bg')) $('#modal').innerHTML=''; });
 /* Super Admin : entonnoir du formulaire (où les gens abandonnent) */
 const FN = { days:30, flow:'', internal:false, busy:false, err:'', data:null };
 const FNL_LABELS = [['vin_ouvert','Écran du NIV ouvert'],['julia_ouvert','Évaluation avec Julia commencée'],['cell_demande','Cellulaire demandé (lien partenaire)'],['vin_trouve','NIV trouvé (véhicule identifié)'],
@@ -2588,6 +2617,9 @@ document.addEventListener('click', async e=>{
   else if(a==='dp-save'){ saveDropoffUI(); }
   else if(a==='admin-leads'){ if(!IS_ADMIN) return; go('admin-leads'); loadLeadsUI(false); }
   else if(a==='admin-funnel'){ if(!IS_ADMIN) return; go('admin-funnel'); loadFunnel(); }
+  else if(a==='sa-menu'){ openSaMenu(); }
+  else if(a==='close-modal'){ $('#modal').innerHTML=''; }
+  else if(a==='sa-go'){ const v=el.dataset.v; $('#modal').innerHTML=''; const b=document.createElement('button'); b.dataset.act=v; b.hidden=true; b.dataset.saProxy=v; document.body.appendChild(b); b.click(); b.remove(); }
   else if(a==='fn-days'){ FN.days=+el.dataset.v||30; loadFunnel(); }
   else if(a==='fn-flow'){ FN.flow=el.dataset.v||''; loadFunnel(); }
   else if(a==='fn-int'){ FN.internal=!FN.internal; loadFunnel(); }
