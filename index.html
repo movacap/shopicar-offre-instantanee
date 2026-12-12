@@ -539,7 +539,7 @@ details.details:not([open]){gap:0}
 .fn-lbl{display:flex;justify-content:space-between;gap:10px;font-size:14px}
 .fn-track{position:relative;height:22px;border-radius:6px;background:var(--acc-soft,#e6f4ff);overflow:hidden}
 .fn-track i{display:block;height:100%;border-radius:6px;background:var(--acc);transition:width .5s ease}
-.fn-track em{position:absolute;right:8px;top:0;line-height:22px;font-size:12px;font-style:normal;font-weight:600;color:#0b3a66}
+.fn-track em{position:absolute;top:0;line-height:22px;font-size:12px;font-style:normal;font-weight:600;color:#0b3a66}.fn-track em.in{color:#fff}
 .fn-track.warn{height:10px;background:#fdecec}.fn-track.warn i{background:#d64545}
 .fn-drop{font-size:12px;color:#c0392b;padding-left:4px}.fn-drop span{color:var(--muted)}
 .fn-tags{display:flex;flex-wrap:wrap;gap:6px}.fn-tag{font-size:12px;background:#f3f4f6;border-radius:999px;padding:4px 10px}
@@ -2276,7 +2276,7 @@ function vAdminFunnel(){ const d=FN.data, st=(d&&d.steps)||{}; const tot=d?d.tot
   const funnel=steps.map(([k,l])=>{ const n=st[k]||0; const drop=prev!=null&&prev>n?prev-n:0; const dp=prev?fnPct(drop,prev):0; prev=n;
     return `${drop?`<div class="fn-drop">▼ ${drop} perdu${drop>1?'s':''} <span>(${dp} %)</span></div>`:''}
     <div class="fn-step" title="${esc(l)} : ${n} (${fnPct(n,tot)} % du départ)"><div class="fn-lbl"><span>${esc(l)}</span><b class="num">${n}</b></div>
-      <div class="fn-track"><i style="width:${Math.max(n?2:0,100*n/top)}%"></i><em class="num">${fnPct(n,tot)} %</em></div></div>`; }).join('');
+      <div class="fn-track">${(()=>{ const w=Math.max(n?2:0,100*n/top); const inside=w>=22; return `<i style="width:${w}%"></i><em class="num ${inside?'in':''}" style="${inside?`right:calc(${100-w}% + 8px)`:`left:calc(${w}% + 8px)`}">${fnPct(n,tot)} %</em>`; })()}</div></div>`; }).join('');
   const other=FNL_OTHER.filter(([k])=>st[k]).map(([k,l])=>`<span class="fn-tag">${esc(l)} · <b class="num">${st[k]}</b></span>`).join('');
   const src=(d&&d.by_source)||[]; const smax=Math.max(1,...src.map(x=>x.n));
   const byq=(d&&d.lost_by_q)||[]; const maxq=Math.max(1,...byq.map(x=>x.n));
