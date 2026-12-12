@@ -2,6 +2,38 @@
    exact : texte français → anglais. rules : gabarits avec parties variables ($1, $2…). Régénérer avec i18n/build.py. */
 window.I18N_EN = {
 "exact": {
+"17 caractères. Vous le trouvez sur votre certificat d'immatriculation (SAAQ), votre carte d'assurance, le montant de la porte conducteur ou au bas du pare-brise côté conducteur. Sans NIV, je peux vous donner une estimation, mais pas d'offre ferme.": "17 characters. You'll find it on your vehicle registration certificate (SAAQ), your insurance card, the driver's door jamb or at the bottom of the windshield on the driver's side. Without a VIN, I can give you an estimate, but not a firm offer.",
+"Pas de problème, je vous aide à le trouver! Le NIV (17 caractères) est sur votre certificat d'immatriculation (SAAQ), votre carte d'assurance, le montant de la porte conducteur ou au bas du pare-brise côté conducteur. Avec le NIV, vous pouvez obtenir une offre ferme. Si vous ne l'avez pas, choisissez « Je n'ai pas mon NIV » : je vous donnerai une estimation.": "No problem, I'll help you find it! The VIN (17 characters) is on your vehicle registration certificate (SAAQ), your insurance card, the driver's door jamb or at the bottom of the windshield on the driver's side. With the VIN, you can get a firm offer. If you don't have it, choose \"I don't have my VIN\" and I'll give you an estimate.",
+"Pas de problème! Sans NIV, je vous donnerai une estimation (pas une offre ferme). Pour l'offre ferme, il suffira d'ajouter votre NIV plus tard. Je vous pose quelques questions sur le véhicule à la place.": "No problem! Without a VIN, I'll give you an estimate (not a firm offer). To get a firm offer, just add your VIN later. I'll ask you a few questions about the vehicle instead.",
+"Le NIV doit avoir 17 caractères (lettres I, O, Q exclues). Il est sur votre certificat d'immatriculation, votre carte d'assurance, le montant de la porte conducteur ou au bas du pare-brise côté conducteur. Vérifiez-le, ou choisissez « Je n'ai pas mon NIV ».": "The VIN must have 17 characters (letters I, O, Q excluded). It's on your vehicle registration certificate, your insurance card, the driver's door jamb or at the bottom of the windshield on the driver's side. Check it, or choose \"I don't have my VIN\".",
+"Je vous écoute…": "I'm listening…",
+"Courriel invalide (ex. vous@exemple.com).": "Invalid email (e.g. you@example.com).",
+"vous@exemple.com": "you@example.com",
+"Sans le NIV, nous ne pouvons pas confirmer la version exacte de votre véhicule : voici une estimation. Ajoutez votre NIV, vos photos et vos dommages pour obtenir votre offre ferme.": "Without the VIN, we can't confirm the exact trim of your vehicle, so here is an estimate. Add your VIN, your photos and your damages to get your firm offer.",
+"· première offre": "· first offer",
+"· inchangée": "· unchanged",
+"Évolution de l'offre": "Offer history",
+"Suivi arrêté à votre demande": "Tracking stopped at your request",
+"Véhicule indiqué comme vendu": "Vehicle marked as sold",
+"Véhicule acheté par Shopicar": "Vehicle bought by Shopicar",
+"Suivi arrêté": "Tracking stopped",
+"🔄 Suivi automatique activé": "🔄 Automatic tracking is active",
+"Sans le NIV de votre véhicule, nous pouvons seulement vous donner une estimation. Écrivez votre NIV à Julia (certificat d'immatriculation, carte d'assurance, porte ou pare-brise côté conducteur) : un conseiller Shopicar pourra alors vous faire une offre ferme, qui apparaîtra ici et vous sera textée.": "Without your vehicle's VIN, we can only give you an estimate. Send your VIN to Julia (registration certificate, insurance card, driver's door or windshield): a Shopicar advisor can then make you a firm offer, which will appear here and be sent to you by text.",
+"Après la vérification de votre dossier, Shopicar ne peut pas confirmer votre offre de": "After reviewing your file, Shopicar cannot confirm your offer of",
+": elle est annulée et votre rendez-vous aussi. Un conseiller Shopicar peut vous expliquer pourquoi.": ": it has been cancelled, along with your appointment. A Shopicar advisor can explain why.",
+"Dépôt chez": "Drop-off at",
+"Véhicule inconnu": "Unknown vehicle",
+"Téléphone": "Phone",
+"Cueillette / dépôt": "Pickup / drop-off",
+"On arrive à l'heure choisie": "We arrive at the chosen time",
+"(moins le solde du prêt)": "(minus the loan balance)",
+"Retour à Mon garage": "Back to My garage",
+"Arrêter le suivi hebdomadaire de votre offre? Vous ne recevrez plus d'offres actualisées pour ce véhicule.": "Stop the weekly tracking of your offer? You will no longer receive updated offers for this vehicle.",
+"Confirmer que ce véhicule a été vendu? Le suivi hebdomadaire s'arrête.": "Confirm that this vehicle has been sold? Weekly tracking will stop.",
+"Suivi réactivé.": "Tracking reactivated.",
+"Suivi arrêté.": "Tracking stopped.",
+"Merci! Le suivi est arrêté.": "Thank you! Tracking has been stopped.",
+"Envoi de votre dossier…": "Sending your file…",
 "Obtenir mon offre ferme": "Get my firm offer",
 "En soumettant votre demande, vous acceptez de recevoir par texto votre offre Shopicar et ses mises à jour hebdomadaires. Répondez STOP en tout temps pour arrêter.": "By submitting your request, you agree to receive your Shopicar offer and its weekly updates by text message. Reply STOP at any time to opt out.",
 "Évolution de votre offre Shopicar": "Your Shopicar Offer History",
@@ -896,6 +928,7 @@ window.I18N_EN = {
 "C'est là que nous vous envoyons votre offre par texto.": "That's where we text you your offer."
 },
 "rules": [
+["Ce véhicule est déjà dans votre garage \\(([\\s\\S]*?)\\)\\. Je vous ouvre votre dossier\\.", "This vehicle is already in your garage ($1). I'm opening your file."],
 [
 "Frais\\ de\\ cueillette\\ de\\ ([\\s\\S]*?),\\ déduits\\ de\\ votre\\ paiement\\.",
 "Pickup fee of $1, deducted from your payment."
