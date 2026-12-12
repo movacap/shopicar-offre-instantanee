@@ -36,7 +36,7 @@ export default async function handler(req, res) {
   if (b.action === 'stats') {
     if (!(await isAdminReq(req))) return res.status(403).json({ error: 'Super Admin seulement' });
     try {
-      const days = Math.max(1, Math.min(365, parseInt(b.days, 10) || 30));
+      const dRaw = parseInt(b.days, 10); const days = dRaw === 0 ? 0 : Math.max(1, Math.min(365, dRaw || 30)); // 0 = aujourd'hui (depuis minuit)
       const flow = ['direct', 'partenaire', 'julia'].includes(b.flow) ? b.flow : null;
       const stats = await adminRpc('funnel_stats', { p_days: days, p_internal: !!b.internal, p_demo: !!b.demo, p_flow: flow });
       // Noms lisibles des provenances : partenaires (360inspek) et QR connus
