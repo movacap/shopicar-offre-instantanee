@@ -1866,7 +1866,23 @@ function ldReason(ft){ if(!ft) return '—'; if(ft.ok) return 'Parcours rapide :
   const d=String(ft.detail||''); const base=LD_RAISON[ft.raison]||ft.raison||'Raison inconnue';
   return `${base}${d?` · ${d}`:''}. ${LD_DETAIL[d]||(/CBB/.test(d)?'Trop loin de la valeur Canadian Black Book (garde-fou réglable) : un acheteur doit confirmer le prix.':ft.raison==='etat'&&!d?'Révision demandée par l\'app : peu de données, titre VGA / inondation, auto qui ne roule pas, plus de 2 écarts vus sur les photos ou offre sous 1 000 $.':'')}`; }
 const ldPath = ft => !ft ? '' : ft.ok ? '<span class="stat ok">Parcours rapide</span>' : `<span class="stat warn">${ft.raison==='soumission'?'Soumission':'Julia en direct'}</span>`;
-function ldSource(s){ if(!s) return ''; const p=[]; if(s.qr) p.push('QR code '+s.qr); if(s.utm_source) p.push(s.utm_source==='partenaire'?'Lien partenaire':'utm_source='+s.utm_source); if(s.utm_medium&&s.utm_source!=='partenaire') p.push('utm_medium='+s.utm_medium); if(s.utm_campaign) p.push('campagne '+s.utm_campaign);
+/* Provenance (déc. 2026) : valeurs UTM décodées (+ → espace, séparateurs « -- » → « - ») et libellés lisibles.
+   Carte du lead : un seul badge court (ldSourceBadge). Détail du lead : source, type et nom de campagne au propre (ldSource). */
+const utmClean = v => { let t=String(v||''); try{ t=decodeURIComponent(t.replace(/\+/g,' ')); }catch(e){ t=t.replace(/\+/g,' '); }
+  return t.replace(/\s*-{1,}\s*/g,' - ').replace(/\s{2,}/g,' ').trim(); };
+const UTM_SRC={facebook:'Facebook',fb:'Facebook',meta:'Facebook',instagram:'Instagram',ig:'Instagram',google:'Google',bing:'Bing',tiktok:'TikTok',youtube:'YouTube',linkedin:'LinkedIn',email:'Courriel',newsletter:'Infolettre',sms:'SMS',kijiji:'Kijiji',marketplace:'Marketplace'};
+const utmSrcName = v => { const k=utmClean(v).toLowerCase(); return UTM_SRC[k]||UTM_SRC[k.replace(/[^a-z]/g,'')]||(k?k.charAt(0).toUpperCase()+k.slice(1):''); };
+const utmIsPaid = m => /^(cpc|ppc|paid|paid_?social|paidsocial|cpm|ads?|display|social_?paid)$/i.test(utmClean(m).replace(/\s/g,'_'));
+const utmMedName = m => { const k=utmClean(m).toLowerCase(); if(!k) return ''; if(utmIsPaid(k)) return 'Pub payée'; return ({social:'Publication',organic:'Organique',email:'Courriel',sms:'SMS',referral:'Référence',qr:'QR code'})[k]||k; };
+function ldSourceBadge(s){ if(!s) return 'Direct';
+  if(s.utm_source==='partenaire') return 'Lien partenaire';
+  if(s.qr && !s.utm_source) return 'QR code';
+  if(s.utm_source){ const n=utmSrcName(s.utm_source); return utmIsPaid(s.utm_medium)?`${n} · Pub`:n; }
+  if(s.referrer){ const h=s.referrer.replace(/^https?:\/\//,'').split('/')[0].replace(/^www\./,''); if(h && !/shopicar\.com$/.test(h)) return /google\./.test(h)?'Google (organique)':/facebook\.|fb\.|instagram\./.test(h)?'Facebook (organique)':h; }
+  return 'Direct'; }
+function ldSource(s){ if(!s) return ''; const p=[]; if(s.qr) p.push('QR code '+s.qr);
+  if(s.utm_source) p.push(s.utm_source==='partenaire'?'Lien partenaire':utmSrcName(s.utm_source)+(s.utm_medium?` (${utmMedName(s.utm_medium)})`:''));
+  if(s.utm_campaign) p.push((s.utm_source==='partenaire'?'Jeton ':'Campagne : ')+utmClean(s.utm_campaign));
   if(!p.length&&s.referrer) p.push('venu de '+s.referrer.replace(/^https?:\/\//,'').slice(0,60)); return p.join(' · '); }
 const ldDate = t => t?new Date(t).toLocaleString(LOC(),{dateStyle:'medium',timeStyle:'short'}):'—';
 const LD_STATUS={estimation:'Estimation affichée', dossier_a_completer:'Dossier à compléter', recherche:'Julia en direct (soumissions)', offre:'Offre ferme', a_valider:'Offre préliminaire', acceptee:'Acceptée · documents', planifiee:'Cueillette planifiée', inspectee:'Inspectée', payee:'Payée', refusee:'Refusée', annulee:'Annulée'};
@@ -1980,9 +1996,9 @@ function vAdminLeads(){ const ALL=LD.items; const L=ALL.filter(x=>ldPass(x));
         <div class="small">${esc(x.nom||x.prenom||'Sans nom')}${x.phone?` · ${esc(fmtCell(x.phone))}${x.phone_verified?' ✓':''}`:''}${x.postal?` · ${esc(x.postal)}`:''}${x.km?` · ${Number(x.km).toLocaleString(LOC())} km`:''}</div>
         <div>${ldDealHTML(x.offers360, ft, x)}</div>
         ${(()=>{ const H=ldHistory(x.offers360, ft, {created_at:x.created_at, estimate:x.estimate, wantMore:x.wantMore}); const l=H[H.length-1]; return H.length>1?`<div class="small">Dernier : ${esc(l.t)}${l.amt?` · ${money(l.amt)}`:''} · par ${esc(l.by)} · ${esc(ldDate(l.at))}</div>`:''; })()}
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${ldPath(ft)}<span class="stat ${deskLost(x)?'bad':'info'}">${esc(deskLost(x)?'Perdu (Lost)':LD_STATUS[x.status]||x.status||'—')}</span>${x.best_offer?`<span class="stat ok">${x.offers_n} offre${x.offers_n>1?'s':''} réseau</span>`:''}${x.demo?'<span class="stat warn">Démo</span>':''}${x.cancel==='pending'?'<span class="stat bad">Annulation demandée</span>':''}${x.files?`<span class="small muted">📷 ${x.files}</span>`:''}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${ldPath(ft)}<span class="stat ${deskLost(x)?'bad':'info'}">${esc(deskLost(x)?'Perdu (Lost)':LD_STATUS[x.status]||x.status||'—')}</span>${x.best_offer?`<span class="stat ok">${x.offers_n} offre${x.offers_n>1?'s':''} réseau</span>`:''}<span class="stat warn" title="${esc(ldSource(x.source)||'Directe / inconnue')}">${esc(ldSourceBadge(x.source))}</span>${x.demo?'<span class="stat warn">Démo</span>':''}${x.cancel==='pending'?'<span class="stat bad">Annulation demandée</span>':''}${x.files?`<span class="small muted">📷 ${x.files}</span>`:''}</div>
         ${ft&&!ft.ok?`<div class="small muted">Pourquoi : ${esc((LD_RAISON[ft.raison]||ft.raison||'')+(ft.detail?' · '+ft.detail:''))}</div>`:''}
-        <div class="small muted">${ldDate(x.created_at)}${ldSource(x.source)?` · ${esc(ldSource(x.source))}`:''}${x.snapshot?'':' · calcul d\'origine non gardé'}</div></button>`; }).join('')}
+        <div class="small muted">${ldDate(x.created_at)}${x.snapshot?'':' · calcul d\'origine non gardé'}</div></button>`; }).join('')}
     ${LD.busy?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement…</span></div></div>`:''}
     ${LD.next&&!LD.busy?`<button class="btn sec" data-act="ld-more">Charger plus (25 de plus)</button>`:''}
     <button class="btn ghost" data-act="admin-leads">Actualiser</button>
