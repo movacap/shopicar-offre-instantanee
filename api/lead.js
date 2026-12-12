@@ -4,6 +4,7 @@
 import { valuate, internalView } from './_lib/valuation.js';
 import { reportError } from './_lib/ops.js';
 import { trackUpsert } from './_lib/tracking.js';
+import { loadSettings } from './_lib/settings.js';
 
 const FN = 'https://mffgahqikvvqdhblfrfn.supabase.co/functions/v1/shopicar-lead';
 const ACTIONS = new Set(['create', 'status', 'accept', 'initial-accept', 'callback', 'pickup', 'rdv']);
@@ -25,6 +26,12 @@ export default async function handler(req, res) {
       b.lead = { ...b.lead, estimate: v.calc.offer, fee: v.calc.fee,
         valuation: { detail_comparable: iv.detail_comparable, wholesale_final: iv.wholesale_final, comparables: iv.comparables, drapeaux: (b.lead.valuation || {}).drapeaux || [] } };
     } catch (e) { console.warn('[lead] évaluation serveur impossible', e?.message || e); b.lead = { ...b.lead, valuation: { drapeaux: (b.lead.valuation || {}).drapeaux || [] } }; }
+  }
+  // Déc. 2026 : demande de rappel → texto aux personnes de Super Admin → Notifications (jamais pris du navigateur)
+  delete b.notify_to;
+  if (b.action === 'callback') {
+    try { const n = ((await loadSettings()).notify || []).filter((x) => x.active).map((x) => x.cell); if (n.length) b.notify_to = n; }
+    catch (e) { console.warn('[lead] notifications illisibles', e?.message || e); }
   }
   try {
     const r = await fetch(FN, {

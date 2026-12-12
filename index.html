@@ -1081,6 +1081,7 @@ function render(){ try{ confPersist(); }catch(e){} try{ document.body.classList.
   else if(s==='admin-cancels') app.innerHTML=vAdminCancels();
   else if(s==='admin-dropoff') app.innerHTML=vAdminDropoff();
   else if(s==='admin-users') app.innerHTML=vAdminUsers();
+  else if(s==='admin-notify') app.innerHTML=vAdminNotify();
   else if(s==='admin-leads') app.innerHTML=vAdminLeads();
   else if(s==='admin-lead') app.innerHTML=vAdminLead();
   else if(s==='admin-funnel') app.innerHTML=vAdminFunnel();
@@ -1089,7 +1090,7 @@ function render(){ try{ confPersist(); }catch(e){} try{ document.body.classList.
   try{ fnlScreen(); }catch(e){}
 }
 function topbar(title, back){ if(!back) return ''; // sous-barre seulement pour revenir en arrière (étape en cours); Mon profil est dans l'en-tête
-  return `<div class="top"><button class="back" data-act="${back}" aria-label="Retour">‹</button>${title?`<div style="font-weight:700">${esc(title)}</div>`:''}${IS_ADMIN&&['admin-leads','admin-lead','admin-funnel','admin-cancels','admin-dropoff','admin-users','settings'].includes(S.screen)?`<button class="back sa-top" data-act="sa-menu" aria-label="Menu Super Admin"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>`:'<span style="width:36px"></span>'}</div>`; }
+  return `<div class="top"><button class="back" data-act="${back}" aria-label="Retour">‹</button>${title?`<div style="font-weight:700">${esc(title)}</div>`:''}${IS_ADMIN&&['admin-leads','admin-lead','admin-funnel','admin-cancels','admin-dropoff','admin-users','admin-notify','settings'].includes(S.screen)?`<button class="back sa-top" data-act="sa-menu" aria-label="Menu Super Admin"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>`:'<span style="width:36px"></span>'}</div>`; }
 const PROFILE_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>';
 const profileBtn = () => { const pv=PV.get(); const on=!!(pv&&pv.token); return `<button class="pf-btn${on?' on':''}" data-act="profile-open" aria-label="${EN()?'My profile':'Mon profil'}">${PROFILE_ICON}</button>`; };
 
@@ -2244,6 +2245,39 @@ function vAdminDropoff(){ const L=DP.items; const act=L.filter(x=>x.active).leng
     ${L.length?`<button class="btn pri big" data-act="dp-save" ${DP.busy?'disabled':''}>${DP.busy?'Enregistrement…':'Enregistrer les points de dépôt'}</button>`:''}
   </div>`; }
 
+/* ============ SUPER ADMIN : NOTIFICATIONS (déc. 2026, api/settings.js → notify) ============
+   Personnes (nom + cellulaire) qui reçoivent le texto « RAPPEL DEMANDÉ par le client » envoyé par la ligne Shopicar (438 255-0707). */
+const NT={busy:false, items:[], err:'', msg:'', loaded:false};
+async function loadNotifyUI(){ NT.busy=true; NT.err=''; NT.msg=''; rerender();
+  try{ const j=await setApi('GET'); SET.data=j.settings; SET.defaults=j.defaults; NT.items=(j.settings.notify||[]).map(x=>({...x, cell:fmtCell(x.cell)})); NT.loaded=true; }catch(e){ NT.err=e.message; }
+  NT.busy=false; if(S.screen==='admin-notify') rerender(); }
+async function saveNotifyUI(){ const ok=c=>{ const d=String(c||'').replace(/\D/g,''); return d.length===10||(d.length===11&&d[0]==='1'); };
+  const bad=NT.items.findIndex(x=>!ok(x.cell)); if(bad>=0){ NT.err=`Ligne ${bad+1} : entrez un cellulaire à 10 chiffres.`; rerender(); return; }
+  NT.busy=true; NT.err=''; NT.msg=''; rerender();
+  try{ const cur=(await setApi('GET')).settings; const j=await setApi('POST',{settings:{...cur, notify:NT.items.map(x=>({nom:String(x.nom||'').trim(), cell:x.cell, active:!!x.active}))}});
+    SET.data=j.settings; NT.items=(j.settings.notify||[]).map(x=>({...x, cell:fmtCell(x.cell)})); NT.msg='Notifications enregistrées. Les prochaines demandes de rappel iront à ces personnes.'; }
+  catch(e){ NT.err=e.message; }
+  NT.busy=false; if(S.screen==='admin-notify') rerender(); }
+function vAdminNotify(){ const L=NT.items; const act=L.filter(x=>x.active).length;
+  return `${topbar('Notifications','tab-garage')}
+  <div class="wrap">
+    <div class="card"><span class="stat info">Super Admin seulement</span><h2>Demandes de rappel</h2>
+      <p class="muted small" style="margin:0">Quand un client demande qu'un conseiller le rappelle, chaque personne active reçoit le texto « RAPPEL DEMANDÉ par le client » (client, véhicule, lien de la fiche), envoyé par la ligne Shopicar 438 255-0707. Le message est aussi ajouté en note dans desk.shopicar.com.</p>
+      ${NT.loaded?`<p class="small" style="margin:0"><b>${act}</b> personne(s) active(s)${act?'':' — sans personne active, le texto va au renvoi de la ligne Shopicar'}</p>`:''}</div>
+    ${NT.busy&&!NT.loaded?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement…</span></div></div>`:''}
+    ${NT.err?`<div class="card"><p class="small" style="margin:0;color:var(--bad)">${esc(NT.err)}</p>${NT.loaded?'':'<button class="btn sec" data-act="admin-notify">Réessayer</button>'}</div>`:''}
+    ${L.map((it,i)=>`<div class="card dp-card ${it.active?'':'off'}">
+      <div class="dp-row"><div class="field" style="flex:2;min-width:160px"><label class="small" for="nt${i}nom">Nom</label><input id="nt${i}nom" class="inp" data-nt="${i}:nom" maxlength="80" value="${esc(it.nom||'')}" placeholder="ex. Félix Morissette"></div>
+        <div class="field" style="flex:1;min-width:150px"><label class="small" for="nt${i}cell">Cellulaire</label><input id="nt${i}cell" class="inp" data-nt="${i}:cell" inputmode="tel" value="${esc(it.cell||'')}" placeholder="ex. 514 555-1234"></div></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <label class="small" style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-nt="${i}:active" ${it.active?'checked':''} style="width:18px;height:18px"><b>Reçoit les demandes de rappel</b></label>
+        <button class="btn ghost" data-act="nt-del" data-i="${i}" style="width:auto;color:var(--bad)">Retirer</button></div>
+    </div>`).join('')}
+    ${NT.loaded?`<button class="btn sec" data-act="nt-add">+ Ajouter une personne</button>`:''}
+    ${NT.msg?`<p class="small" style="margin:0;color:var(--ok);text-align:center">${esc(NT.msg)}</p>`:''}
+    ${NT.loaded?`<button class="btn pri big" data-act="nt-save" ${NT.busy?'disabled':''}>${NT.busy?'Enregistrement…':'Enregistrer les notifications'}</button>`:''}
+  </div>`; }
+
 /* ============ SUPER ADMIN : LISTE DES SUPER ADMINS (comptes) ============ */
 const AU={busy:false, items:[], err:'', msg:''};
 async function adminUsersApi(body){ const r=await fetch(BASE+'/api/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
@@ -2298,9 +2332,9 @@ async function decideCancelGo(id, v, btn){ const note=(($('#caNote')||{}).value|
 /* Menu Super Admin : panneau à droite (déc. 2026) */
 const SA_ITEMS = [
   ['Suivi', [['admin-leads','📥','Leads entrants','Tous les dossiers de l\'app, calcul et historique'],['admin-funnel','📊','Entonnoir du formulaire','Étapes, abandons, provenance, Julia'],['admin-cancels','🛑','Annulations','Demandes d\'annulation des clients']]],
-  ['Configuration', [['admin-settings','⚙️','Réglages','Parcours rapide, marge, prix, offres dynamiques'],['admin-dropoff','📍','Points de dépôt','Agents et adresses de dépôt'],['admin-users','👤','Super Admins','Qui a accès à ces outils']]],
+  ['Configuration', [['admin-settings','⚙️','Réglages','Parcours rapide, marge, prix, offres dynamiques'],['admin-dropoff','📍','Points de dépôt','Agents et adresses de dépôt'],['admin-notify','🔔','Notifications','Qui reçoit les demandes de rappel'],['admin-users','👤','Super Admins','Qui a accès à ces outils']]],
 ];
-const SA_SCREEN = { 'admin-leads':['admin-leads','admin-lead'], 'admin-funnel':['admin-funnel'], 'admin-cancels':['admin-cancels'], 'admin-settings':['settings'], 'admin-dropoff':['admin-dropoff'], 'admin-users':['admin-users'] };
+const SA_SCREEN = { 'admin-leads':['admin-leads','admin-lead'], 'admin-funnel':['admin-funnel'], 'admin-cancels':['admin-cancels'], 'admin-settings':['settings'], 'admin-dropoff':['admin-dropoff'], 'admin-users':['admin-users'], 'admin-notify':['admin-notify'] };
 function openSaMenu(){ if(!IS_ADMIN) return; const who=ADMIN_ME?esc(ADMIN_ME.name||ADMIN_ME.email||fmtCell(ADMIN_ME.phone)):'';
   $('#modal').innerHTML=`<div class="sa-bg sheet-bg" data-act="close"><aside class="sa-panel" role="dialog" aria-modal="true" aria-label="Menu Super Admin">
     <div class="sa-hd"><div><span class="sa-kick">Super Admin</span><div class="sa-who">${who||'Outils internes'}</div></div><button class="sa-x" data-act="close-modal" aria-label="Fermer">✕</button></div>
@@ -2411,6 +2445,7 @@ function readSettingsForm(){ const v=id=>($('#'+id)||{}).value, c=id=>!!($('#'+i
   return { maxAge:v('setAge'), maxKm:v('setKm'), minOffer:v('setMin'), maxOffer:v('setMax'), useComfortList:c('setList'), listV2:true, pickupsToJulia:c('setPickup'), requireKnownTrim:c('setTrim'), compsModel:v('setCompsModel')||'sonnet', weeklyMode:v('setWeeklyMode')||'shadow',
     comfort:parseComfort(v('setComfort')), soumission:parseComfort(v('setSoumission')), luxury:String(v('setLux')||'').split(/[,\n]+/).map(x=>x.trim()).filter(Boolean), luxMarginMakes:String(v('setLuxMargin')||'').split(/[,\n]+/).map(x=>x.trim()).filter(Boolean),
     dropoff:(SET.data||{}).dropoff||[], // géré dans l'écran « Points de dépôt »
+    ...((SET.data||{}).notify?{notify:SET.data.notify}:{}), // géré dans l'écran « Notifications »
     ...Object.fromEntries(PRICE_FIELDS.map(k=>[k, v('pf_'+k)])) }; }
 const PRICE_FIELDS=['feeMin','feeMax','feeLowAt','feeHighAt','spreadMin','spreadForte','spreadNormale','spreadFaible','spreadRecentForte','spreadRecentNormale','spreadRecentFaible','carfaxPct','carfaxCapPct','vgaPct','fewCompsN','fewCompsPts','spreadModelTxt','spreadPriceTxt','cbbOptPct','cbbOptMin','cbbGuardPct','condExcellentPct','condTresBonPct','condPassablePct','condPassableMin','condMauvaisPct','condMauvaisMin','luxMarginMin','pickupFee','tires2Lt12','tires2_1to3','tires2Old','weeklyMaxUp','weeklyMaxDown','weeklyMinComps','weeklyFullSearchDays'];
 function vSettings(){ const d=SET.data, D=SET.defaults||{}; const yr=new Date().getFullYear();
@@ -2520,7 +2555,7 @@ async function saveSettingsUI(settings){ SET.data=settings; SET.busy=true; SET.e
 
 function setTabsH(){ const t=document.querySelector('#tabs .tabs'); if(t) document.documentElement.style.setProperty('--tabs-h', t.offsetHeight+'px'); }
 addEventListener('resize', setTabsH);
-function renderTabs(){ const t=['garage','settings','profile','admin-cancels','admin-dropoff','admin-leads','admin-lead','admin-users','admin-funnel'].includes(S.screen)?'garage':'sell'; const n=S.cars.filter(c=>!c.archived&&c.status==='offre'&&Date.now()<c.expiresAt).length;
+function renderTabs(){ const t=['garage','settings','profile','admin-cancels','admin-dropoff','admin-notify','admin-leads','admin-lead','admin-users','admin-funnel'].includes(S.screen)?'garage':'sell'; const n=S.cars.filter(c=>!c.archived&&c.status==='offre'&&Date.now()<c.expiresAt).length;
   $('#tabs').innerHTML=`<nav class="tabs"><div class="in">
    <button class="tab ${t==='sell'?'on':''}" data-act="tab-sell"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 13l2-6a2 2 0 012-1.4h10A2 2 0 0119 7l2 6v5h-3m-12 0H3v-5m3 5a2 2 0 104 0m4 0a2 2 0 104 0M3 13h18"/></svg>Vendre</button>
    <button class="tab ${t==='garage'?'on':''}" data-act="tab-garage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21V9l9-6 9 6v12M7 21v-7h10v7M7 17h10"/></svg>Mon garage${n?`<span class="badge">${n}</span>`:''}</button>
@@ -2552,6 +2587,7 @@ function bindInputs(){
       h.style.color= ok?'var(--ok)': n.length===17?'var(--bad)':'var(--muted)'; }); }
   document.querySelectorAll('[data-veh]').forEach(el=>el.addEventListener('input',()=>{ S.draft.vehicle[el.dataset.veh]=el.value; }));
   document.querySelectorAll('[data-qi]').forEach(el=>el.addEventListener('input',()=>{ S.draft.answers[el.dataset.qi]=el.value; if(el.dataset.qi==='nom') S.draft.answers.prenom=el.value.trim().split(/\s+/)[0]||''; if(S.showErr){ const q=qById(el.dataset.qi), w=el.closest('.q'); if(q&&w){ const er=qErr(q,S.draft.answers); w.classList.toggle('q-bad',!!er); const p=w.querySelector('.q-err'); if(p){ p.textContent=er; p.hidden=!er; } } } }));
+  document.querySelectorAll('[data-nt]').forEach(el=>el.addEventListener(el.type==='checkbox'?'change':'input',()=>{ const [i,k]=el.dataset.nt.split(':'); const it=NT.items[+i]; if(!it) return; it[k]= el.type==='checkbox'?el.checked:el.value; NT.msg=''; if(el.type==='checkbox'){ const c=el.closest('.dp-card'); if(c) c.classList.toggle('off',!el.checked); } }));
   document.querySelectorAll('[data-dp]').forEach(el=>el.addEventListener(el.type==='checkbox'?'change':'input',()=>{ const [i,k]=el.dataset.dp.split(':'); const it=DP.items[+i]; if(!it) return; it[k]= el.type==='checkbox'?el.checked:el.value; DP.dirty=true; DP.msg='';
     if(el.type==='checkbox'||k==='adresse'){ const card=el.closest('.dp-card'); if(card){ const on=it.active; card.querySelector('.dp-st').outerHTML=dpStatus(it); card.classList.toggle('off',!on); } } }));
   document.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener('input',()=>{ S.current.pickup=S.current.pickup||{}; S.current.pickup[el.dataset.pk]=el.value; Store.save(S.current); if(el.type==='date') rerender(); else if(S.pkErr===S.current.id && el.dataset.pk==='adresse'){ const p=el.closest('.stp-q')&&el.closest('.stp-q').querySelector('.q-err'); if(p) p.hidden=(el.value||'').trim().length>5; } }));
@@ -2653,6 +2689,10 @@ document.addEventListener('click', async e=>{
   else if(a==='dp-add'){ DP.items.push({id:'', company_id:null, nom:'', adresse:'', ville:'', postal:'', tel:'', heures:'', active:true, isNew:true}); DP.msg=''; rerender(); setTimeout(()=>{ const f=document.querySelector(`[data-dp="${DP.items.length-1}:nom"]`); if(f) f.focus(); },50); }
   else if(a==='dp-del'){ const i=+el.dataset.i; if(DP.items[i]&&!DP.items[i].company_id){ DP.items.splice(i,1); rerender(); } }
   else if(a==='dp-save'){ saveDropoffUI(); }
+  else if(a==='admin-notify'){ if(!IS_ADMIN) return; go('admin-notify'); loadNotifyUI(); }
+  else if(a==='nt-add'){ NT.items.push({nom:'', cell:'', active:true}); NT.msg=''; rerender(); setTimeout(()=>{ const f=document.querySelector(`[data-nt="${NT.items.length-1}:nom"]`); if(f) f.focus(); },50); }
+  else if(a==='nt-del'){ const i=+el.dataset.i; if(NT.items[i]){ NT.items.splice(i,1); NT.msg=''; rerender(); } }
+  else if(a==='nt-save'){ saveNotifyUI(); }
   else if(a==='admin-leads'){ if(!IS_ADMIN) return; go('admin-leads'); loadLeadsUI(false); }
   else if(a==='admin-funnel'){ if(!IS_ADMIN) return; go('admin-funnel'); loadFunnel(); }
   else if(a==='sa-menu'){ openSaMenu(); }

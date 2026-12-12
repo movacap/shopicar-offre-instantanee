@@ -33,6 +33,8 @@ export const DEFAULTS = {
   // Offres dynamiques (déc. 2026) : actualisation hebdomadaire. weeklyMode : off (arrêt d'urgence), shadow (calcul sans rien montrer ni envoyer), live (visible au client)
   weeklyMode: 'shadow', weeklyMaxUp: 1000, weeklyMaxDown: 1500, weeklyMinComps: 4, weeklyFullSearchDays: 28,
   pickupFee: 150, // déc. 2026 : frais de cueillette quand on va chercher l'auto à l'adresse du client (déduits du paiement)
+  // Déc. 2026 : personnes qui reçoivent le texto « RAPPEL DEMANDÉ par le client » (Super Admin → Notifications). Liste vide = renvoi de la ligne Shopicar.
+  notify: [{ nom: 'Marc', cell: '+15145180879', active: true }],
   dropoff: [], // déc. 2026 : points de dépôt Shopicar (drop-off) gérés par le Super Admin : { nom, adresse, ville, postal, tel, heures }
   // Marge Shopicar (Super Admin) : frais Shopicar et écart détail → wholesale. Valeurs par défaut = PRICING (api/_lib/pricing.js)
   feeMin: PRICING.FEE_MIN, feeMax: PRICING.FEE_MAX, feeLowAt: PRICING.FEE_LOW_AT, feeHighAt: PRICING.FEE_HIGH_AT,
@@ -69,6 +71,7 @@ export function sanitize(s = {}) {
     comfort: {},
     soumission: {},
     dropoff: sanitizeDropoff(s.dropoff === undefined ? D.dropoff : s.dropoff),
+    notify: sanitizeNotify(s.notify === undefined ? D.notify : s.notify),
   };
   const src = s.comfort && typeof s.comfort === 'object' ? s.comfort : D.comfort;
   for (const [make, models] of Object.entries(src).slice(0, 80)) { const k = String(make).trim().toLowerCase(); const m = words(models); if (k && m.length) out.comfort[k] = m; }
@@ -79,6 +82,18 @@ export function sanitize(s = {}) {
   for (const k of ['spreadModelTxt', 'spreadPriceTxt']) out[k] = s[k] === undefined ? D[k] : String(s[k] || '').slice(0, 6000);
   if (out.feeMax < out.feeMin) out.feeMax = out.feeMin;
   if (out.feeHighAt <= out.feeLowAt) out.feeHighAt = out.feeLowAt + 1000;
+  return out;
+}
+
+/* Notifications (déc. 2026) : nom + cellulaire (format +1XXXXXXXXXX), sans doublon. */
+export function e164(v) { const d = String(v ?? '').replace(/\D/g, ''); return d.length === 10 ? '+1' + d : d.length === 11 && d[0] === '1' ? '+' + d : null; }
+export function sanitizeNotify(list) {
+  const seen = new Set(); const out = [];
+  for (const a of Array.isArray(list) ? list.slice(0, 30) : []) {
+    if (!a || typeof a !== 'object') continue;
+    const cell = e164(a.cell); if (!cell || seen.has(cell)) continue; seen.add(cell);
+    out.push({ nom: String(a.nom ?? '').replace(/\s+/g, ' ').trim().slice(0, 80), cell, active: a.active === undefined ? true : !!a.active });
+  }
   return out;
 }
 
