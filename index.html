@@ -134,6 +134,7 @@ a.btn,a.btn:visited{text-decoration:none}
 .dmg-ok{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;color:var(--acc);font-weight:600}
 .lnk{background:none;border:0;color:#737373;text-decoration:underline;font-size:13px;padding:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip.chip-cta{display:block;width:100%;text-align:center;border:1.5px solid var(--acc);color:var(--acc);font-weight:600;font-size:15px;padding:11px 15px}.chip.chip-cta small{display:block;font-weight:400;font-size:12.5px;color:#737373;margin-top:2px}
 .chip{border:1px solid #e5e5e5;background:#fff;border-radius:99px;padding:9px 15px;font-size:14px;font-weight:500;text-align:left}
 .chip.on{border-color:#000;background:#000;color:#fff;font-weight:500}
 .q{display:flex;flex-direction:column;gap:9px}
@@ -1102,7 +1103,7 @@ function vHome(){
     <div class="steps3">
       ${[['Scannez votre NIV','Tout se remplit seul.'],['Recevez votre offre instantanée','Basée sur le marché du Québec.'],['Shopicar s\'occupe de tout','Paiement le jour de la cueillette.']].map(([t,d],i)=>`<div class="s3"><span>${i+1}</span><div><b>${t}</b><small>${d}</small></div></div>`).join('')}
     </div>
-    <button class="btn ghost" data-act="julia-novin">Je n'ai pas mon NIV sous la main</button>
+    <button class="btn sec" data-act="julia-novin">Pas de NIV sous la main ? Obtenir une estimation</button>
   </div>`; }
 
 function vVin(){ return (S.wiz?wizInject(vVin0(), 2):vVin0()); }
@@ -1121,7 +1122,7 @@ function vVin0(){ const d=S.draft; const v=d.vin; const len=v.length; const ok=l
       ${S.error?`<div class="err">${esc(S.error)}</div>`:''}
       <button class="btn pri" id="vinGo" data-act="decode" ${len===17?'':'disabled'}>${S.busy==='decode'?'<span class="spin"></span> Julia identifie votre version…':'Continuer'}</button>
     </div>
-    <button class="btn ghost" data-act="julia-novin">Pas de NIV ? Écrivez à Julia</button>
+    <button class="btn sec" data-act="julia-novin">Pas de NIV sous la main ? Obtenir une estimation</button>
   </div>`; }
 
 const needTrim = v => !!((v.trims||[]).length && !v.trimUnknown && !String(v.trim||'').trim());
@@ -2721,7 +2722,7 @@ document.addEventListener('click', async e=>{
   else if(a==='rdv-save'){ saveRdv(); }
   else if(a==='close'){ if(el.classList.contains('sheet-bg') && e.target!==el) return; $('#modal').innerHTML=''; } // fond : fermer seulement si on touche le fond lui-même
   else if(a==='julia'){ openJulia(); }
-  else if(a==='julia-novin'){ openJulia(null,true); jiStart(true); }
+  else if(a==='julia-novin'){ S.chat=[]; JI=null; openJulia(null,true); jiStart(true); }
   else if(a==='ji-start'){ jiStart(false); }
   else if(a==='ji-pick'){ jiPick(el.dataset.v); }
   else if(a==='ji-multi-ok'){ jiMultiOk(); }
@@ -3186,7 +3187,7 @@ function normTrim(t, trims){ const k=sqz(t); if(!k) return ''; const hit=(trims|
 function normVehicle(v){ if(!v) return v; const o=Object.assign({}, v); if(o.make) o.make=normMake(o.make); if(o.model){ const L=VEH_DB[o.make]||[]; const hit=L.find(m=>sqz(m)===sqz(o.model)); if(hit) o.model=hit; } return o; }
 let JI=null;
 const JI_Q = {
-  _vin:{ id:'_vin', label:'Quel est votre NIV ?', hint:'17 caractères. Sur la porte côté conducteur, au bas du pare-brise ou sur votre carte d\'assurance.', type:'text', ph:'ex. 2HGFC2F59KH000000', alt:'Je n\'ai pas mon NIV' }, // déc. 2026 (23 h) : NIV facultatif chez Julia; sans NIV, elle pose année, marque, modèle, version et toutes les questions
+  _vin:{ id:'_vin', label:'Quel est votre NIV ?', hint:'17 caractères. Sur la porte côté conducteur, au bas du pare-brise ou sur votre carte d\'assurance.', type:'text', ph:'ex. 2HGFC2F59KH000000', alt:'Pas de NIV ? Continuer sans' }, // déc. 2026 (23 h) : NIV facultatif chez Julia; sans NIV, elle pose année, marque, modèle, version et toutes les questions
   _vehok:{ id:'_vehok', label:'Est-ce bien votre véhicule ?', type:'single', opts:['Oui, c\'est bien mon auto','Non, je corrige'] },
   _year:{ id:'_year', label:'Quelle est l\'année du véhicule ?', type:'number', ph:'ex. 2021' },
   _make:{ id:'_make', label:'Quelle est la marque ?', type:'text', ph:'ex. Toyota' },
@@ -3210,7 +3211,7 @@ function jiChips(){ if(!JI){ return S.current&&S.current.estimate ? '' : `<div c
     h=jiOpts(id).map(o=>{ const on=sel.includes(o); return `<button class="chip ${on?'on':''}" aria-pressed="${on}" data-act="ji-pick" data-v="${esc(o)}">${esc(o)}</button>`; }).join('');
     if(t==='multi') h+=`<button class="chip" style="background:var(--acc);color:#fff;border-color:var(--acc)" data-act="ji-multi-ok" ${JI.multi.length?'':'disabled'}>Continuer</button>`; }
   else { const pre = id==='_trim'?'':(a[id]||''); if(pre && !/^_/.test(id)) h+=`<button class="chip" data-act="ji-pick" data-v="${esc(pre)}">${esc(pre)}</button>`;
-    if(q.alt) h+=`<button class="chip" data-act="ji-pick" data-v="${esc(q.alt)}">${esc(q.alt)}</button>`;
+    if(q.alt) h+=`<button class="chip${id==='_vin'?' chip-cta':''}" data-act="ji-pick" data-v="${esc(q.alt)}">${esc(q.alt)}${id==='_vin'?'<small>Vous recevrez une estimation</small>':''}</button>`;
     if(q.req===false) h+=`<button class="chip" data-act="ji-pick" data-v="${JI_SKIP}">${JI_SKIP}</button>`; }
   return `<div class="chips" style="padding:4px 2px 6px">${h}</div><div style="padding:0 2px 10px"><button class="lnk small" data-act="ji-stop">Arrêter l'évaluation</button></div>`; }
 function jiSay(text){ S.chat.push({role:'assistant',content:text}); }
@@ -3253,7 +3254,7 @@ async function jiAnswer(val, shown){ const id=JI.cur, q=jiQ(id); if(!id||!q) ret
   if(vinIn && ['_year','_make','_model','_trim','_trimtxt','_vehok'].includes(id)){ JI.trimDone=false; JI.optDone=false; JI.trimTxt=false; JI.vehAsk=false; }
   if(id==='_vin' && !vinIn && (txt===q.alt || /^(je n.?ai pas|pas de niv|aucun|non)\b/i.test(txt))){ JI.vinDone=true; d.vin=''; d.vehicle={ year:'', make:'', model:'', trim:'' }; jiSay('Pas de problème! Ce sera une estimation. Vous pourrez ajouter le NIV plus tard pour une offre ferme.'); return jiAsk(); }
   if(id==='_vin' || (vinIn && ['_year','_make','_model','_trim','_trimtxt','_vehok'].includes(id))){ 
-    const vin=vinIn || txt.toUpperCase().replace(/[^A-Z0-9]/g,''); if(vin.length!==17 || /[IOQ]/.test(vin)){ JI.cur='_vin'; jiErr('Ce NIV ne semble pas valide : il faut 17 caractères (sans I, O ni Q). Réessayez, ou choisissez « Je n\'ai pas mon NIV ».'); return; }
+    const vin=vinIn || txt.toUpperCase().replace(/[^A-Z0-9]/g,''); if(vin.length!==17 || /[IOQ]/.test(vin)){ JI.cur='_vin'; jiErr('Ce NIV ne semble pas valide : il faut 17 caractères (sans I, O ni Q). Réessayez, ou choisissez « Pas de NIV ? Continuer sans ».'); return; }
     { const ex=garageCarForVin(vin); if(ex){ JI=null; jiSay(`Ce véhicule est déjà dans votre garage (${vTitle(ex.vehicle)}). Je vous ouvre votre dossier.`); $('#modal').innerHTML=''; openExistingCar(ex); return; } }
     d.vin=vin; d.vinOk=vinCheck(vin); jBusy=true; renderJulia(true); let veh=null;
     try{ const r=await fetch(BASE+'/api/vin?vin='+encodeURIComponent(vin)); const j=await r.json(); if(r.ok && j.found && j.vehicle) veh=j.vehicle; }catch(e){}
