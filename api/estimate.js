@@ -38,9 +38,10 @@ export default async function handler(req, res) {
   try {
     const v = await valuate({ vin, vehicle, answers });
     const ft = fastTrack({ vehicle, answers, calc: v.calc, market: v.market, settings: await loadSettings() });
-    const out = { ok: true, ...clientView(v), fastTrack: { ok: ft.ok, raison: ft.raison || null } };
+    // Sans NIV : estimation seulement (jamais d'offre ferme ni de parcours rapide)
+    const out = { ok: true, ...clientView(v), fastTrack: vinOk ? { ok: ft.ok, raison: ft.raison || null } : { ok: false, raison: 'niv' } };
     await logValuation({ car_id, vin, vehicle, answers, client: clientView(v), internal: internalView(v),
-      fast_track: { ok: ft.ok, raison: ft.raison || null, detail: ft.detail || null }, source, lang });
+      fast_track: vinOk ? { ok: ft.ok, raison: ft.raison || null, detail: ft.detail || null } : { ok: false, raison: 'niv', detail: 'sans NIV' }, source, lang });
     const admin = await isAdminReq(req);
     if (admin) out.fastTrackDetail = ft.detail || null;
     if (admin) out.internal = internalView(v);
