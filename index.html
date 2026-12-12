@@ -682,6 +682,7 @@ const LEAD_POLL_MS = 8000;
 const FNL_SENT = new Set();
 function fnlSid(){ return (S.draft&&(S.draft.replaces||S.draft.id)) || (S.current&&S.current.id) || null; }
 function fnlQ(){ const d=S.draft; if(!d) return null; const a=d.answers||{};
+  if(typeof JI!=='undefined' && JI && JI.d===d) return JI.cur || null;
   if(S.screen==='vin') return 'vin'; if(S.screen==='confirm') return 'version';
   if(S.screen==='wiz'){ const q=wizQ(); return q?q.id:null; }
   if(S.screen==='quiz'){ const qs=visibleQs(S.step,a); const q=qs.find(x=>!answered(x,a)); return (q||qs[qs.length-1]||{}).id||null; }
@@ -690,7 +691,7 @@ function fnl(step, c){ try{ const sid=c?c.id:fnlSid(); if(!sid) return;
     if(step){ const k=sid+'|'+step; if(FNL_SENT.has(k)) return; FNL_SENT.add(k); }
     const d=S.draft, v=(c&&c.vehicle)||(d&&d.vehicle), vin=(c&&c.vin)||(d&&d.vin)||'';
     const body=JSON.stringify({ sid, step:step||null, last_q:c?null:fnlQ(), vin:vin.length===17?vin:null, vehicle:v?vTitle(v):null,
-      flow:PARTNER?'partenaire':'direct', source:LEAD_SOURCE||null, lang:EN()?'en':'fr', demo:!!DEMO_OFFERS, email:(d&&d.answers&&d.answers.email)||null });
+      flow:PARTNER?'partenaire':((d&&d._julia)||(c&&c._julia))?'julia':'direct', source:LEAD_SOURCE||null, lang:EN()?'en':'fr', demo:!!DEMO_OFFERS, email:(d&&d.answers&&d.answers.email)||null });
     const url=BASE+'/api/funnel';
     if(!step && navigator.sendBeacon){ navigator.sendBeacon(url, new Blob([body],{type:'text/plain'})); return; }
     fetch(url,{method:'POST',headers:{'content-type':'application/json'},body,keepalive:true}).catch(()=>{}); }catch(e){} }
@@ -702,7 +703,7 @@ function fnlScreen(){ const s=S.screen, d=S.draft;
   else if(s==='wiz'&&d){ if(S.wi<0) fnl('cell_demande'); else { const q=wizQ(); const i=q?STEPS.findIndex(st=>st.qs.some(x=>x.id===q.id)):0; fnl(FNL_QSTEP[i]||'q_auto'); if(d.answers.roulable==='Non') fnl('non_roulable'); } }
   else if(s==='loading'&&d) fnl('calcul_lance');
   else if(s==='estimate'&&S.current) fnl('offre_affichee', S.current); }
-document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden' && S.draft && ['vin','confirm','quiz','wiz'].includes(S.screen)) fnl(null); });
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden' && S.draft && (['vin','confirm','quiz','wiz'].includes(S.screen) || (typeof JI!=='undefined' && JI && JI.d===S.draft))) fnl(null); });
 /* Super Admin : lié au COMPTE. On est Super Admin quand on est connecté avec un cellulaire (code texto) qui est dans la liste
    des Super Admins, ou dont le profil a un courriel de la liste (onglet « 👤 Super Admins »). Le serveur vérifie à chaque appel :
    le détail interne (comparables, marge, wholesale, frais) n'est jamais envoyé au téléphone d'un client. Plus de clé dans l'URL. */
@@ -2244,12 +2245,13 @@ async function decideCancelGo(id, v, btn){ const note=(($('#caNote')||{}).value|
   loadCancelsUI(); }
 /* Super Admin : entonnoir du formulaire (où les gens abandonnent) */
 const FN = { days:30, flow:'', internal:false, busy:false, err:'', data:null };
-const FNL_LABELS = [['vin_ouvert','Écran du NIV ouvert'],['cell_demande','Cellulaire demandé (lien partenaire)'],['vin_trouve','NIV trouvé (véhicule identifié)'],
+const FNL_LABELS = [['vin_ouvert','Écran du NIV ouvert'],['julia_ouvert','Évaluation avec Julia commencée'],['cell_demande','Cellulaire demandé (lien partenaire)'],['vin_trouve','NIV trouvé (véhicule identifié)'],
   ['q_auto','Étape 1 · Votre auto'],['q_etat','Étape 2 · État'],['q_meca','Étape 3 · Mécanique et historique'],['q_contact','Étape 4 · Contact'],
   ['code_envoye','Code texto envoyé'],['cell_confirme','Cellulaire confirmé'],['calcul_lance','Calcul de l\'offre lancé'],['offre_affichee','Offre affichée'],
   ['offre_acceptee','Offre acceptée'],['veut_plus','Veut plus / refuse l\'offre'],['rdv_pris','Rendez-vous pris'],['dossier_envoye','Photos et documents envoyés']];
-const FNL_OTHER = [['non_roulable','Arrêt : le véhicule ne roule pas'],['calcul_echoue','Calcul échoué ou valeur trop faible']];
-function fnlQLabel(id){ if(id==='vin') return 'NIV (scan ou saisie)'; if(id==='version') return 'Confirmation du véhicule / version';
+const FNL_OTHER = [['julia_arrete','Évaluation arrêtée par le client (Julia)'],['non_roulable','Arrêt : le véhicule ne roule pas'],['calcul_echoue','Calcul échoué ou valeur trop faible']];
+const FNL_JQ = { _vin:'NIV demandé par Julia', _vehok:'Confirmation du véhicule (Julia)', _year:'Année (Julia)', _make:'Marque (Julia)', _model:'Modèle (Julia)', _trim:'Version (Julia)', _trimtxt:'Version (Julia)', _opts:'Options (Julia)' };
+function fnlQLabel(id){ if(FNL_JQ[id]) return FNL_JQ[id]; if(id==='vin') return 'NIV (scan ou saisie)'; if(id==='version') return 'Confirmation du véhicule / version';
   for(const st of STEPS) for(const q of st.qs) if(q.id===id) return `${q.label} (${st.title})`;
   const s=[...FNL_LABELS,...FNL_OTHER].find(x=>x[0]===id); return s?s[1]:id; }
 async function loadFunnel(){ FN.busy=true; FN.err=''; if(S.screen==='admin-funnel') rerender();
@@ -2279,7 +2281,7 @@ function fnDaysSVG(byDay, days){ const m={}; (byDay||[]).forEach(x=>m[x.d]=x); c
 function vAdminFunnel(){ const d=FN.data, st=(d&&d.steps)||{}; const tot=d?d.total:0;
   const offers=st.offre_affichee||0, acc=st.offre_acceptee||0, lost=d?d.lost_total:0;
   const kpi=(lbl,val,sub,accent)=>`<div class="fn-kpi${accent?' acc':''}"><span>${lbl}</span><b class="num">${val}</b>${sub?`<small>${sub}</small>`:''}</div>`;
-  const MAIN=['vin_ouvert','cell_demande','vin_trouve','q_auto','q_etat','q_meca','q_contact','code_envoye','cell_confirme','calcul_lance','offre_affichee','offre_acceptee','rdv_pris','dossier_envoye'];
+  const MAIN=['vin_ouvert','julia_ouvert','cell_demande','vin_trouve','q_auto','q_etat','q_meca','q_contact','code_envoye','cell_confirme','calcul_lance','offre_affichee','offre_acceptee','rdv_pris','dossier_envoye'];
   const steps=FNL_LABELS.filter(([k])=>MAIN.includes(k)&&(st[k]||['vin_ouvert','vin_trouve','q_auto','q_etat','q_meca','q_contact','cell_confirme','offre_affichee'].includes(k)));
   const top=Math.max(1,tot,...steps.map(([k])=>st[k]||0)); let prev=null;
   const funnel=steps.map(([k,l])=>{ const n=st[k]||0; const drop=prev!=null&&prev>n?prev-n:0; const dp=prev?fnPct(drop,prev):0; prev=n;
@@ -2292,7 +2294,7 @@ function vAdminFunnel(){ const d=FN.data, st=(d&&d.steps)||{}; const tot=d?d.tot
   return `${topbar('Entonnoir du formulaire','tab-garage')}
   <div class="wrap fn"><span class="stat info">Super Admin seulement</span>
     <div class="g-filt">${[[7,'7 jours'],[30,'30 jours'],[90,'90 jours']].map(([v,l])=>`<button class="chip ${FN.days===v?'on':''}" data-act="fn-days" data-v="${v}">${l}</button>`).join('')}</div>
-    <div class="g-filt">${[['','Tous'],['direct','Site Shopicar'],['partenaire','Liens partenaires']].map(([v,l])=>`<button class="chip ${FN.flow===v?'on':''}" data-act="fn-flow" data-v="${v}">${l}</button>`).join('')}</div>
+    <div class="g-filt">${[['','Tous'],['direct','Formulaire'],['julia','Julia'],['partenaire','Liens partenaires']].map(([v,l])=>`<button class="chip ${FN.flow===v?'on':''}" data-act="fn-flow" data-v="${v}">${l}</button>`).join('')}</div>
     <div class="g-filt"><button class="chip ${FN.internal?'on':''}" data-act="fn-int">${FN.internal?'✓ ':''}Inclure l'équipe (tests)</button></div>
     ${FN.busy&&!d?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement…</span></div></div>`:''}
     ${FN.err?`<p style="color:var(--bad)">${esc(FN.err)}</p>`:''}
@@ -2311,7 +2313,7 @@ function vAdminFunnel(){ const d=FN.data, st=(d&&d.steps)||{}; const tot=d?d.tot
       ${byq.length?byq.map(x=>`<div class="fn-step"><div class="fn-lbl"><span>${esc(fnlQLabel(x.q))}</span><b class="num">${x.n}</b></div><div class="fn-track warn"><i style="width:${Math.max(3,100*x.n/maxq)}%"></i></div></div>`).join(''):'<p class="muted small" style="margin:0">Aucun abandon pour cette période.</p>'}</div>
     <div class="card"><h3>Derniers abandons</h3>
       ${((d.recent)||[]).length?d.recent.map(x=>`<div class="fn-rec"><div><b>${esc(x.vehicle||'Véhicule non identifié')}</b>${x.has_phone?' <span class="stat ok" style="font-size:11px">cellulaire</span>':''}</div>
-        <div class="small">Arrêté à : <b>${esc(fnlQLabel(x.last_q||x.last_step||''))}</b></div>
+        <div class="small">Arrêté à : <b>${esc(fnlQLabel(x.last_q||x.last_step||''))}</b>${x.flow==='julia'?' <span class="stat info" style="font-size:11px">Julia</span>':''}</div>
         <div class="small muted">${new Date(x.updated_at).toLocaleString(LOC(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} · ${esc(fnSrcLabel(x.src_key||'direct'))}${x.vin?` · <span class="num">${esc(x.vin)}</span>`:''}</div></div>`).join(''):'<p class="muted small" style="margin:0">Aucun.</p>'}</div>
     <p class="muted small" style="margin:0;text-align:center">Les stats commencent le 11 décembre 2026.</p>`:''}
     <button class="btn ghost" data-act="admin-funnel">Actualiser</button>
@@ -3145,7 +3147,8 @@ function jiChips(){ if(!JI){ return S.current&&S.current.estimate ? '' : `<div c
 function jiSay(text){ S.chat.push({role:'assistant',content:text}); }
 function jiAsk(){ const id=jiNext(); JI.cur=null;
   if(id==='_done'){ jiSay('Merci! J\'ai toutes vos réponses. Je calcule votre offre initiale maintenant.'); renderJulia(); setTimeout(jiFinish, 900); return; }
-  JI.cur=id; JI.multi=[]; if(jiType(id)==='multi'){ const a=JI.d.answers; if(id==='_opts') JI.multi=(a.equipement||[]).slice(); }
+  JI.cur=id; { const i=STEPS.findIndex(st=>st.qs.some(x=>x.id===id)); if(i>=0) fnl(FNL_QSTEP[i]); }
+  JI.multi=[]; if(jiType(id)==='multi'){ const a=JI.d.answers; if(id==='_opts') JI.multi=(a.equipement||[]).slice(); }
   S.chat.push({role:'assistant', ji:id}); renderJulia(); }
 function jiNext(){ const d=JI.d, v=d.vehicle, a=d.answers;
   if(!JI.vinDone) return '_vin';
@@ -3156,10 +3159,10 @@ function jiNext(){ const d=JI.d, v=d.vehicle, a=d.answers;
   if(!JI.optDone){ const o=cbbFor(v); if(o && o.aConfirmer.length) return '_opts'; JI.optDone=true; }
   for(let st=0; st<STEPS.length; st++) for(const q of STEPS[st].qs){ if(q.show && !q.show(a)) continue; if(!JI.asked[q.id]) return q.id; }
   return '_done'; }
-function jiStart(noVin){ const d=newDraft(); JI={ d, cur:null, multi:[], asked:{}, vinDone:false, trimDone:false, optDone:false };
-  S.draft=d; jiSay(noVin ? 'Pas de problème, je vous aide à le trouver! Le NIV (17 caractères) est sur votre certificat d\'immatriculation, votre carte d\'assurance, le montant de la porte conducteur ou au bas du pare-brise côté conducteur. J\'en ai besoin pour vous faire une offre juste : écrivez-le-moi, puis je vous pose les questions une à la fois.' : 'Parfait! Je vous pose les mêmes questions que le formulaire, une à la fois, puis je calcule votre offre.');
+function jiStart(noVin){ const d=newDraft(); d._julia=true; JI={ d, cur:null, multi:[], asked:{}, vinDone:false, trimDone:false, optDone:false };
+  S.draft=d; fnl('julia_ouvert'); jiSay(noVin ? 'Pas de problème, je vous aide à le trouver! Le NIV (17 caractères) est sur votre certificat d\'immatriculation, votre carte d\'assurance, le montant de la porte conducteur ou au bas du pare-brise côté conducteur. J\'en ai besoin pour vous faire une offre juste : écrivez-le-moi, puis je vous pose les questions une à la fois.' : 'Parfait! Je vous pose les mêmes questions que le formulaire, une à la fois, puis je calcule votre offre.');
   jiAsk(); } // déc. 2026 : Julia demande toujours le NIV (plus d'estimation sans NIV)
-function jiStop(){ JI=null; jiSay('D\'accord, j\'arrête l\'évaluation. Vous pouvez la reprendre quand vous voulez.'); renderJulia(); }
+function jiStop(){ fnl(null); fnl('julia_arrete'); JI=null; jiSay('D\'accord, j\'arrête l\'évaluation. Vous pouvez la reprendre quand vous voulez.'); renderJulia(); }
 function jiPick(v){ const id=JI&&JI.cur; if(!id) return; const t=jiType(id);
   if(t==='multi'){ const q=jiQ(id), none = id==='_opts'?JI_NONE_OPT:q.none; let m=JI.multi.slice();
     if(v===none) m = m.includes(v)?[]:[v]; else { m=m.filter(x=>x!==none); m = m.includes(v)?m.filter(x=>x!==v):[...m,v]; }
@@ -3183,7 +3186,7 @@ async function jiAnswer(val, shown){ const id=JI.cur, q=jiQ(id); if(!id||!q) ret
     { const ex=garageCarForVin(vin); if(ex){ JI=null; jiSay(`Ce véhicule est déjà dans votre garage (${vTitle(ex.vehicle)}). Je vous ouvre votre dossier.`); $('#modal').innerHTML=''; openExistingCar(ex); return; } }
     d.vin=vin; d.vinOk=vinCheck(vin); jBusy=true; renderJulia(true); let veh=null;
     try{ const r=await fetch(BASE+'/api/vin?vin='+encodeURIComponent(vin)); const j=await r.json(); if(r.ok && j.found && j.vehicle) veh=j.vehicle; }catch(e){}
-    jBusy=false; const loc=localDecode(vin); d.vehicle = veh || { year:loc.year||'', make:loc.make||'', model:'', trim:'' }; JI.vinDone=true;
+    jBusy=false; const loc=localDecode(vin); d.vehicle = veh || { year:loc.year||'', make:loc.make||'', model:'', trim:'' }; JI.vinDone=true; fnl('vin_trouve');
     if(d.vehicle.make && d.vehicle.model){ jiSay(`Identifié avec votre NIV : ${vTitle(d.vehicle)}${d.vehicle.trim?' '+d.vehicle.trim:''}.`); JI.vehAsk=true; }
     else jiSay('Je n\'ai pas pu identifier tout le véhicule avec ce NIV. Complétons ensemble.');
     return jiAsk(); }
@@ -3204,7 +3207,7 @@ async function jiAnswer(val, shown){ const id=JI.cur, q=jiQ(id); if(!id||!q) ret
   else { if(id==='postal'){ const pc=txt.toUpperCase().replace(/\s+/g,''); if(!/^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(pc)){ JI.cur=id; jiErr('Entrez un code postal valide (ex. H2X 1Y4).'); return; } a[id]=pc.slice(0,3)+' '+pc.slice(3); }
     else { if(!txt && q.req!==false){ JI.cur=id; jiErr('Ce renseignement est requis.'); return; } a[id]=txt.slice(0,200); if(id==='nom') a.prenom=txt.split(/\s+/)[0]; } }
   JI.asked[id]=true;
-  if(id==='roulable' && val==='Non'){ JI=null; jiSay('Nous ne pouvons pas faire d\'offre sur un véhicule qui ne roule pas'); jiSay('Shopicar achète seulement des véhicules en état de rouler. Si votre auto roule à nouveau (après une réparation, par exemple), revenez nous voir : votre offre initiale prend 3 minutes.'); renderJulia(); return; }
+  if(id==='roulable' && val==='Non'){ fnl('non_roulable'); JI=null; jiSay('Nous ne pouvons pas faire d\'offre sur un véhicule qui ne roule pas'); jiSay('Shopicar achète seulement des véhicules en état de rouler. Si votre auto roule à nouveau (après une réparation, par exemple), revenez nous voir : votre offre initiale prend 3 minutes.'); renderJulia(); return; }
   if(id==='km'){ S.draft=d; prefetchMarket(); }
   jiAsk(); }
 function jiFinish(){ if(!JI) return; const d=JI.d, v=d.vehicle, a=d.answers; JI=null;

@@ -37,7 +37,7 @@ export default async function handler(req, res) {
     if (!(await isAdminReq(req))) return res.status(403).json({ error: 'Super Admin seulement' });
     try {
       const days = Math.max(1, Math.min(365, parseInt(b.days, 10) || 30));
-      const flow = ['direct', 'partenaire'].includes(b.flow) ? b.flow : null;
+      const flow = ['direct', 'partenaire', 'julia'].includes(b.flow) ? b.flow : null;
       const stats = await adminRpc('funnel_stats', { p_days: days, p_internal: !!b.internal, p_demo: !!b.demo, p_flow: flow });
       // Noms lisibles des provenances : partenaires (360inspek) et QR connus
       const names = {};
@@ -63,7 +63,7 @@ export default async function handler(req, res) {
       p_vin: vin && /^[A-HJ-NPR-Z0-9]{11,17}$/i.test(vin) ? vin.toUpperCase() : null,
       p_vehicle: str(b.vehicle, 120), p_phone: (me && me.phone) || null, p_email: (me && me.email) || str(b.email, 120),
       p_source: src ? { qr: str(src.qr, 20), utm_source: str(src.utm_source, 120), utm_medium: str(src.utm_medium, 120), utm_campaign: str(src.utm_campaign, 120), referrer: str(src.referrer, 200), landing: str(src.landing, 200), click: str(src.click, 10), via_site: !!src.via_site } : null,
-      p_lang: b.lang === 'en' ? 'en' : 'fr', p_flow: b.flow === 'partenaire' ? 'partenaire' : 'direct',
+      p_lang: b.lang === 'en' ? 'en' : 'fr', p_flow: ['partenaire', 'julia'].includes(b.flow) ? b.flow : 'direct',
       p_demo: !!b.demo, p_internal: !!(me && me.admin),
     });
   } catch (e) { console.warn('[funnel]', e?.message || e); }
