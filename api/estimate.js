@@ -31,8 +31,10 @@ export default async function handler(req, res) {
     try { const m = await getMarket({ vin, vehicle, km: answers && answers.km }); return res.status(200).json({ ok: true, cached: !!m.cached }); }
     catch (e) { console.warn('[estimate] prefetch', e?.message || e); if (e.status !== 400 || /usage limit|credit/i.test(e?.message || '')) reportError('comparables', '/api/estimate (prefetch)', e); return res.status(200).json({ ok: false }); }
   }
-  // Déc. 2026 : aucune estimation sans NIV valide (Julia ne peut plus sauter la question)
-  if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(String(vin || '').toUpperCase())) return res.status(422).json({ error: 'NIV requis (17 caractères) pour obtenir une estimation.' });
+  // Déc. 2026 : NIV valide, ou sinon (Julia, client sans NIV) au moins l'année, la marque et le modèle
+  const vinOk = /^[A-HJ-NPR-Z0-9]{17}$/.test(String(vin || '').toUpperCase());
+  if (!vinOk && !(vehicle && +vehicle.year > 1980 && String(vehicle.make || '').trim() && String(vehicle.model || '').trim()))
+    return res.status(422).json({ error: 'NIV, ou année, marque et modèle requis pour obtenir une estimation.' });
   try {
     const v = await valuate({ vin, vehicle, answers });
     const ft = fastTrack({ vehicle, answers, calc: v.calc, market: v.market, settings: await loadSettings() });

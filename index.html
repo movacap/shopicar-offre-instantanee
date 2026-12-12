@@ -2821,7 +2821,7 @@ Réponds UNIQUEMENT en JSON, en français pour les champs descriptifs :
     veh={ year:loc.year, make:loc.make, model:'', trim:'', confiance:'faible', notes:"Décodage partiel : complétez le modèle et la version." };
   }
   if(!cs && veh) veh.notes = (veh.notes?veh.notes+' ':'') + "Le chiffre de contrôle du NIV ne concorde pas : vérifiez qu'il n'y a pas d'erreur de frappe.";
-  S.busy=false; d.vehicle=veh; go('confirm'); }
+  S.busy=false; d.vehicle=normVehicle(veh); go('confirm'); }
 
 /* ============ ÉVALUATION AI ============ */
 function answersText(a){ const L=[]; const add=(k,v)=>{ if(v!==undefined&&v!==''&&!(Array.isArray(v)&&!v.length)) L.push(`- ${k} : ${Array.isArray(v)?v.join(', '):v}`); };
@@ -3147,9 +3147,38 @@ ${juliaContext()}${EN()?`\nLANGUE : le client utilise la version anglaise de l'a
    une à la fois, avec les choix en boutons. Les réponses vont dans un brouillon identique à celui du formulaire; à la fin,
    même suite que le formulaire : confirmation du cellulaire par code texto si nécessaire, puis runValuation (calcul de l'offre
    initiale, auto ajoutée à Mon garage, fiche « Brouillon » dans 360inspek). */
+/* Écriture normalisée des véhicules (déc. 2026) : « honda » → Honda, « crv » → CR-V, « ex-l » → EX-L, « limited » → Limited.
+   Marques et modèles courants au Québec; un modèle inconnu garde le texte du client, mis en forme (codes en majuscules, mots avec majuscule). */
+const VEH_DB = {
+ 'Acura':['ILX','Integra','MDX','RDX','TLX','TSX','ZDX','NSX','RSX'], 'Alfa Romeo':['Giulia','Stelvio','Tonale'], 'Audi':['A3','A4','A5','A6','A7','A8','Q3','Q4 e-tron','Q5','Q7','Q8','e-tron','e-tron GT','S3','S4','S5','RS 5','TT'],
+ 'BMW':['2 Series','3 Series','4 Series','5 Series','7 Series','i3','i4','iX','X1','X2','X3','X4','X5','X6','X7','Z4','M3','M4'], 'Buick':['Enclave','Encore','Encore GX','Envision','Envista','Regal','LaCrosse','Verano'],
+ 'Cadillac':['ATS','CT4','CT5','CTS','Escalade','Lyriq','XT4','XT5','XT6','SRX'], 'Chevrolet':['Blazer','Bolt EV','Bolt EUV','Camaro','Colorado','Corvette','Cruze','Equinox','Express','Impala','Malibu','Silverado 1500','Silverado 2500HD','Sonic','Spark','Suburban','Tahoe','Trailblazer','Traverse','Trax','Volt','Orlando'],
+ 'Chrysler':['200','300','Pacifica','Grand Caravan','Town & Country'], 'Dodge':['Challenger','Charger','Durango','Grand Caravan','Journey','Dart','Hornet','Ram 1500'], 'Fiat':['500','500X','500L'], 'Ford':['Bronco','Bronco Sport','EcoSport','Edge','Escape','Expedition','Explorer','F-150','F-250','F-350','Fiesta','Flex','Focus','Fusion','Maverick','Mustang','Mustang Mach-E','Ranger','Transit','Transit Connect'],
+ 'Genesis':['G70','G80','G90','GV60','GV70','GV80'], 'GMC':['Acadia','Canyon','Sierra 1500','Sierra 2500HD','Terrain','Yukon','Yukon XL','Savana','Hummer EV'], 'Honda':['Accord','Civic','Clarity','CR-V','Fit','HR-V','Insight','Odyssey','Passport','Pilot','Prologue','Ridgeline'],
+ 'Hyundai':['Accent','Elantra','Elantra GT','Ioniq','Ioniq 5','Ioniq 6','Kona','Kona Electric','Palisade','Santa Cruz','Santa Fe','Sonata','Tucson','Venue','Veloster'], 'Infiniti':['Q50','Q60','QX50','QX55','QX60','QX80'], 'Jaguar':['E-Pace','F-Pace','F-Type','I-Pace','XE','XF'],
+ 'Jeep':['Cherokee','Compass','Gladiator','Grand Cherokee','Grand Cherokee L','Renegade','Wagoneer','Wrangler','Patriot'], 'Kia':['Carnival','EV6','EV9','Forte','K5','Niro','Optima','Rio','Seltos','Sorento','Soul','Sportage','Stinger','Telluride','Sedona'],
+ 'Land Rover':['Defender','Discovery','Discovery Sport','Range Rover','Range Rover Evoque','Range Rover Sport','Range Rover Velar'], 'Lexus':['ES','GX','IS','LS','LX','NX','RC','RX','RZ','TX','UX'], 'Lincoln':['Aviator','Corsair','MKC','MKX','MKZ','Nautilus','Navigator'],
+ 'Mazda':['CX-3','CX-30','CX-5','CX-50','CX-70','CX-9','CX-90','Mazda3','Mazda6','MX-5','MX-30'], 'Mercedes-Benz':['A-Class','C-Class','CLA','E-Class','EQB','EQE','EQS','G-Class','GLA','GLB','GLC','GLE','GLS','S-Class','Sprinter'], 'Mini':['Cooper','Countryman','Clubman'],
+ 'Mitsubishi':['Eclipse Cross','Lancer','Mirage','Outlander','Outlander PHEV','RVR'], 'Nissan':['Altima','Ariya','Frontier','Kicks','Leaf','Maxima','Murano','Pathfinder','Qashqai','Rogue','Sentra','Titan','Versa','Micra','Juke'],
+ 'Polestar':['2','3'], 'Porsche':['911','Cayenne','Macan','Panamera','Taycan'], 'Ram':['1500','1500 Classic','2500','3500','ProMaster','ProMaster City'], 'Subaru':['Ascent','BRZ','Crosstrek','Forester','Impreza','Legacy','Outback','Solterra','WRX'],
+ 'Tesla':['Model 3','Model S','Model X','Model Y','Cybertruck'], 'Toyota':['4Runner','86','bZ4X','C-HR','Camry','Corolla','Corolla Cross','Crown','GR86','Highlander','Prius','Prius Prime','RAV4','RAV4 Prime','Sequoia','Sienna','Supra','Tacoma','Tundra','Venza','Yaris'],
+ 'Volkswagen':['Atlas','Atlas Cross Sport','Golf','Golf GTI','Golf R','ID.4','Jetta','Passat','Taos','Tiguan','Beetle'], 'Volvo':['C40','S60','S90','V60','V90','XC40','XC60','XC90','EX30']
+};
+const MAKE_ALIAS = { chevy:'Chevrolet', vw:'Volkswagen', volks:'Volkswagen', mercedes:'Mercedes-Benz', benz:'Mercedes-Benz', mb:'Mercedes-Benz', landrover:'Land Rover', rangerover:'Land Rover', alfa:'Alfa Romeo', mini:'Mini', minicooper:'Mini', range:'Land Rover', gm:'GMC' };
+const TRIM_WORDS = { si:'Si', sr5:'SR5', trd:'TRD', gtline:'GT-Line', aspec:'A-Spec', typer:'Type R', nline:'N Line', exl:'EX-L', rs:'RS', ltz:'LTZ', xlt:'XLT', sel:'SEL', lx:'LX', ex:'EX', le:'LE', se:'SE', xle:'XLE', gt:'GT', srt:'SRT', amg:'AMG', awd:'AWD', fwd:'FWD', '4x4':'4x4', '4wd':'4WD', 'rst':'RST', 'at4':'AT4', 'z71':'Z71' };
+const capWord = w => w.length<=1 ? w.toUpperCase() : /^\d+[a-z]{1,2}$/i.test(w) ? w.toLowerCase() : (/\d/.test(w) || (w.length<=3 && !/[aeiouy]/i.test(w))) ? w.toUpperCase() : w.charAt(0).toUpperCase()+w.slice(1).toLowerCase();
+const fmtWords = t => String(t||'').trim().replace(/\s+/g,' ').split(' ').map(w=>w.split('-').map(p=>TRIM_WORDS[sqz(p)]||capWord(p)).join('-')).join(' ');
+const lev=(a,b)=>{ const d=Array.from({length:a.length+1},(_,i)=>[i]); for(let j=1;j<=b.length;j++) d[0][j]=j; for(let i=1;i<=a.length;i++) for(let j=1;j<=b.length;j++) d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1)); return d[a.length][b.length]; };
+function normMake(t){ const k=sqz(t); if(!k) return ''; if(MAKE_ALIAS[k]) return MAKE_ALIAS[k]; const M=Object.keys(VEH_DB);
+  const hit=M.find(m=>sqz(m)===k) || M.find(m=>k.length>=3 && sqz(m).startsWith(k)) || (k.length>=4 && M.find(m=>lev(sqz(m),k)<=(k.length>=7?2:1))); return hit || fmtWords(t).slice(0,60); }
+function normModel(make, t){ const k=sqz(t); if(!k) return ''; const mk=normMake(make||''); const L=VEH_DB[mk]||[]; const all=L.length?L:Object.values(VEH_DB).flat();
+  const hit=all.find(m=>sqz(m)===k) || (mk==='Mazda' && all.find(m=>sqz(m)==='mazda'+k)) || all.find(m=>k.length>=4 && sqz(m)===k.replace(/series$/,'series')); return (hit || fmtWords(t)).slice(0,60); }
+function normTrim(t, trims){ const k=sqz(t); if(!k) return ''; const hit=(trims||[]).find(x=>sqz(x)===k); if(hit) return hit; if(TRIM_WORDS[k]) return TRIM_WORDS[k]; return fmtWords(t).slice(0,40); }
+// NIV décodé : marque normalisée; modèle seulement s'il est reconnu tel quel (la base officielle garde son écriture sinon)
+function normVehicle(v){ if(!v) return v; const o=Object.assign({}, v); if(o.make) o.make=normMake(o.make); if(o.model){ const L=VEH_DB[o.make]||[]; const hit=L.find(m=>sqz(m)===sqz(o.model)); if(hit) o.model=hit; } return o; }
 let JI=null;
 const JI_Q = {
-  _vin:{ id:'_vin', label:'Quel est le NIV (numéro d\'identification) de votre véhicule ?', hint:'17 caractères. Il est sur le montant de la porte conducteur, au bas du pare-brise côté conducteur, ou sur votre certificat d\'immatriculation.', type:'text', ph:'ex. 2HGFC2F59KH000000' }, // déc. 2026 : le NIV est obligatoire (aucune estimation sans NIV)
+  _vin:{ id:'_vin', label:'Quel est le NIV (numéro d\'identification) de votre véhicule ?', hint:'17 caractères. Il est sur le montant de la porte conducteur, au bas du pare-brise côté conducteur, ou sur votre certificat d\'immatriculation.', type:'text', ph:'ex. 2HGFC2F59KH000000', alt:'Je n\'ai pas mon NIV' }, // déc. 2026 (23 h) : NIV facultatif chez Julia; sans NIV, elle pose année, marque, modèle, version et toutes les questions
   _vehok:{ id:'_vehok', label:'Est-ce bien votre véhicule ?', type:'single', opts:['Oui, c\'est bien mon auto','Non, je corrige'] },
   _year:{ id:'_year', label:'Quelle est l\'année du véhicule ?', type:'number', ph:'ex. 2021' },
   _make:{ id:'_make', label:'Quelle est la marque ?', type:'text', ph:'ex. Toyota' },
@@ -3192,8 +3221,10 @@ function jiNext(){ const d=JI.d, v=d.vehicle, a=d.answers;
   for(let st=0; st<STEPS.length; st++) for(const q of STEPS[st].qs){ if(q.show && !q.show(a)) continue; if(!JI.asked[q.id]) return q.id; }
   return '_done'; }
 function jiStart(noVin){ const d=newDraft(); d._julia=true; JI={ d, cur:null, multi:[], asked:{}, vinDone:false, trimDone:false, optDone:false };
-  S.draft=d; fnl('julia_ouvert'); jiSay(noVin ? 'Pas de problème, je vous aide à le trouver! Le NIV (17 caractères) est sur votre certificat d\'immatriculation, votre carte d\'assurance, le montant de la porte conducteur ou au bas du pare-brise côté conducteur. J\'en ai besoin pour vous faire une offre juste : écrivez-le-moi, puis je vous pose les questions une à la fois.' : 'Parfait! Je vous pose les mêmes questions que le formulaire, une à la fois, puis je calcule votre offre.');
-  jiAsk(); } // déc. 2026 : Julia demande toujours le NIV (plus d'estimation sans NIV)
+  S.draft=d; fnl('julia_ouvert');
+  jiSay(noVin ? 'Pas de problème! Sans NIV, je vous demande l\'année, la marque, le modèle et la version, puis les mêmes questions que le formulaire, une à la fois. Si vous trouvez votre NIV en chemin, écrivez-le-moi : je l\'utilise tout de suite.' : 'Parfait! Je vous pose les mêmes questions que le formulaire, une à la fois, puis je calcule votre offre.');
+  if(noVin){ JI.vinDone=true; d.vin=''; d.vehicle={ year:'', make:'', model:'', trim:'' }; }
+  jiAsk(); } // NIV facultatif chez Julia (déc. 2026)
 function jiStop(){ fnl(null); fnl('julia_arrete'); JI=null; jiSay('D\'accord, j\'arrête l\'évaluation. Vous pouvez la reprendre quand vous voulez.'); renderJulia(); }
 function jiPick(v){ const id=JI&&JI.cur; if(!id) return; const t=jiType(id);
   if(t==='multi'){ const q=jiQ(id), none = id==='_opts'?JI_NONE_OPT:q.none; let m=JI.multi.slice();
@@ -3213,21 +3244,22 @@ async function jiAnswer(val, shown){ const id=JI.cur, q=jiQ(id); if(!id||!q) ret
   // Un NIV donné à n'importe quelle question sur le véhicule (« decode mon VIN 2HGFC… ») : Julia le décode au lieu de redemander l'année
   const vinIn = (txt.toUpperCase().replace(/[\s-]+/g,' ').match(/\b[A-HJ-NPR-Z0-9]{17}\b/)||[])[0] || null;
   if(vinIn && ['_year','_make','_model','_trim','_trimtxt','_vehok'].includes(id)){ JI.trimDone=false; JI.optDone=false; JI.trimTxt=false; JI.vehAsk=false; }
+  if(id==='_vin' && !vinIn && (txt===q.alt || /^(je n.?ai pas|pas de niv|aucun|non)\b/i.test(txt))){ JI.vinDone=true; d.vin=''; d.vehicle={ year:'', make:'', model:'', trim:'' }; jiSay('Pas de problème! Je vous pose quelques questions sur le véhicule à la place.'); return jiAsk(); }
   if(id==='_vin' || (vinIn && ['_year','_make','_model','_trim','_trimtxt','_vehok'].includes(id))){ 
-    const vin=vinIn || txt.toUpperCase().replace(/[^A-Z0-9]/g,''); if(vin.length!==17 || /[IOQ]/.test(vin)){ JI.cur='_vin'; jiErr('J\'ai besoin du NIV de votre véhicule pour vous faire une offre : 17 caractères (lettres I, O, Q exclues). Il est sur votre certificat d\'immatriculation, sur votre carte d\'assurance, sur le montant de la porte conducteur ou au bas du pare-brise côté conducteur.'); return; }
+    const vin=vinIn || txt.toUpperCase().replace(/[^A-Z0-9]/g,''); if(vin.length!==17 || /[IOQ]/.test(vin)){ JI.cur='_vin'; jiErr('Le NIV doit avoir 17 caractères (lettres I, O, Q exclues). Il est sur votre certificat d\'immatriculation, votre carte d\'assurance, le montant de la porte conducteur ou au bas du pare-brise côté conducteur. Vérifiez-le, ou choisissez « Je n\'ai pas mon NIV ».'); return; }
     { const ex=garageCarForVin(vin); if(ex){ JI=null; jiSay(`Ce véhicule est déjà dans votre garage (${vTitle(ex.vehicle)}). Je vous ouvre votre dossier.`); $('#modal').innerHTML=''; openExistingCar(ex); return; } }
     d.vin=vin; d.vinOk=vinCheck(vin); jBusy=true; renderJulia(true); let veh=null;
     try{ const r=await fetch(BASE+'/api/vin?vin='+encodeURIComponent(vin)); const j=await r.json(); if(r.ok && j.found && j.vehicle) veh=j.vehicle; }catch(e){}
-    jBusy=false; const loc=localDecode(vin); d.vehicle = veh || { year:loc.year||'', make:loc.make||'', model:'', trim:'' }; JI.vinDone=true; fnl('vin_trouve');
+    jBusy=false; const loc=localDecode(vin); d.vehicle = normVehicle(veh || { year:loc.year||'', make:loc.make||'', model:'', trim:'' }); JI.vinDone=true; fnl('vin_trouve');
     if(d.vehicle.make && d.vehicle.model){ jiSay(`Identifié avec votre NIV : ${vTitle(d.vehicle)}${d.vehicle.trim?' '+d.vehicle.trim:''}.`); JI.vehAsk=true; }
     else jiSay('Je n\'ai pas pu identifier tout le véhicule avec ce NIV. Complétons ensemble.');
     return jiAsk(); }
   if(id==='_vehok'){ JI.vehAsk=false; if(/^Non/.test(val)){ d.vehicle={ year:'', make:'', model:'', trim:'' }; JI.trimDone=false; JI.optDone=false; } return jiAsk(); }
   if(id==='_year'){ const y=Number(txt.replace(/\D/g,'')); const max=new Date().getFullYear()+1; if(!(y>=1981&&y<=max)){ JI.cur=id; jiErr(`Entrez une année entre 1981 et ${max}.`); return; } d.vehicle.year=y; return jiAsk(); }
-  if(id==='_make'||id==='_model'){ if(!txt){ JI.cur=id; jiErr('Ce renseignement est requis.'); return; } d.vehicle[id==='_make'?'make':'model']=txt.slice(0,60); return jiAsk(); }
+  if(id==='_make'||id==='_model'){ if(!txt){ JI.cur=id; jiErr('Ce renseignement est requis.'); return; } if(id==='_make') d.vehicle.make=normMake(txt); else d.vehicle.model=normModel(d.vehicle.make, txt); return jiAsk(); }
   if(id==='_trim'){ const v=d.vehicle; v.trimUnknown=val===JI_NSP; v.trimOther=val===JI_OTHER; a.options=[]; a.equipement=[];
     if(val===JI_OTHER){ JI.trimTxt=true; return jiAsk(); } v.trim = val===JI_NSP ? '' : val; JI.trimDone=true; return jiAsk(); }
-  if(id==='_trimtxt'){ if(txt===JI_NSP){ d.vehicle.trim=''; d.vehicle.trimUnknown=true; } else { if(!txt){ JI.cur=id; jiErr('Ce renseignement est requis.'); return; } d.vehicle.trim=txt.slice(0,40); } JI.trimTxt=false; JI.trimDone=true; return jiAsk(); }
+  if(id==='_trimtxt'){ if(txt===JI_NSP){ d.vehicle.trim=''; d.vehicle.trimUnknown=true; } else { if(!txt){ JI.cur=id; jiErr('Ce renseignement est requis.'); return; } d.vehicle.trim=normTrim(txt, d.vehicle.trims); } JI.trimTxt=false; JI.trimDone=true; return jiAsk(); }
   if(id==='_opts'){ const o=cbbFor(d.vehicle); const labels=val.filter(x=>x!==JI_NONE_OPT); a.equipement=labels; a.options=o?o.aConfirmer.filter(x=>labels.includes(x.label)).map(x=>x.code):[]; JI.optDone=true; return jiAsk(); }
   // Questions du formulaire
   if(t==='single'){ a[id]=val; }
