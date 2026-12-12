@@ -737,9 +737,10 @@ async function initAdmin(){ try{
   try{ localStorage.removeItem('sc_admin'); localStorage.removeItem('sc_admin_key'); }catch(e){}
   if(new URLSearchParams(location.search).has('admin')){ const u=new URL(location.href); u.searchParams.delete('admin'); history.replaceState(null,'',u.pathname+u.search); }
   const r=await fetch(BASE+'/api/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'whoami'})});
-  const j=await r.json().catch(()=>({})); const was=IS_ADMIN; IS_ADMIN=!!j.admin; ADMIN_ME=j.me||null;
+  const j=await r.json().catch(()=>null); if(!r.ok || !j || j.ok===false) return; // erreur passagère (mise en ligne, réseau) : on garde l'état actuel au lieu de cacher le menu
+  const was=IS_ADMIN; IS_ADMIN=!!j.admin; ADMIN_ME=j.me||null;
   if(was!==IS_ADMIN){ if(!IS_ADMIN && /^admin/.test(S.screen)) go('garage'); else rerender(); }
-}catch(e){ IS_ADMIN=false; } }
+}catch(e){} }
 const DEMO_STEPS = [{t:6,add:300},{t:14,add:400},{t:22,add:300},{t:31,add:500}]; // secondes après le début de la recherche
 const DEMO_DONE_T = 38;
 
