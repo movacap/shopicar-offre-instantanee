@@ -6,6 +6,23 @@
 import { adminRpc, isAdminReq, whoami } from './_lib/admin.js';
 import { rateOk, clientIp } from './_lib/ops.js';
 
+const PARTNER_FN = 'https://mffgahqikvvqdhblfrfn.supabase.co/functions/v1/shopicar-lead';
+// QR dynamiques d'agent.shopicar.com (qr_links) : nom affiché dans les stats. Les autres s'affichent « QR <code> ».
+const QR_NAMES = { vaNX4rq: "Salon de l'auto (Julia AI)" };
+const pnCache = new Map();
+async function partnerName(token) {
+  if (!/^[a-f0-9]{16,64}$/.test(token)) return null;
+  const hit = pnCache.get(token); if (hit && Date.now() - hit.at < 3600e3) return hit.name;
+  let name = null;
+  try {
+    const r = await fetch(PARTNER_FN, { method: 'POST', signal: AbortSignal.timeout(6000), headers: { 'content-type': 'application/json', 'x-lead-secret': process.env.SHOPICAR_LEAD_SECRET || '' },
+      body: JSON.stringify({ action: 'partner-info', partner: token }) });
+    if (r.ok) { const j = await r.json().catch(() => ({})); name = j.name || null; }
+  } catch { /* nom inconnu : on affiche le jeton */ }
+  pnCache.set(token, { name, at: Date.now() });
+  return name;
+}
+
 const STEP_RX = /^[a-z_]{2,40}$/;
 const str = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
 
@@ -22,7 +39,13 @@ export default async function handler(req, res) {
       const days = Math.max(1, Math.min(365, parseInt(b.days, 10) || 30));
       const flow = ['direct', 'partenaire'].includes(b.flow) ? b.flow : null;
       const stats = await adminRpc('funnel_stats', { p_days: days, p_internal: !!b.internal, p_demo: !!b.demo, p_flow: flow });
-      return res.status(200).json({ ok: true, days, stats });
+      // Noms lisibles des provenances : partenaires (360inspek) et QR connus
+      const names = {};
+      await Promise.all(((stats && stats.by_source) || []).map(async (x) => {
+        if (x.k.startsWith('p:')) names[x.k] = await partnerName(x.k.slice(2));
+        else if (x.k.startsWith('qr:')) names[x.k] = QR_NAMES[x.k.slice(3)] || null;
+      }));
+      return res.status(200).json({ ok: true, days, stats, names });
     } catch (e) { return res.status(502).json({ error: 'Statistiques indisponibles' }); }
   }
 
