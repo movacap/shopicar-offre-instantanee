@@ -3188,7 +3188,7 @@ function normTrim(t, trims){ const k=sqz(t); if(!k) return ''; const hit=(trims|
 function normVehicle(v){ if(!v) return v; const o=Object.assign({}, v); if(o.make) o.make=normMake(o.make); if(o.model){ const L=VEH_DB[o.make]||[]; const hit=L.find(m=>sqz(m)===sqz(o.model)); if(hit) o.model=hit; } return o; }
 let JI=null;
 const JI_Q = {
-  _vin:{ id:'_vin', label:'Quel est votre NIV ?', hint:'17 caractères. Sur la porte côté conducteur, au bas du pare-brise ou sur votre carte d\'assurance.', type:'text', ph:'ex. 2HGFC2F59KH000000', alt:'Pas de NIV ? Continuer sans' }, // déc. 2026 (23 h) : NIV facultatif chez Julia; sans NIV, elle pose année, marque, modèle, version et toutes les questions
+  _vin:{ id:'_vin', label:'Quel est votre NIV ou l\'année de votre véhicule ?', hint:'NIV : 17 caractères, sur la porte côté conducteur, au bas du pare-brise ou sur votre carte d\'assurance. Avec l\'année seulement, vous recevrez une estimation.', type:'text', ph:'NIV ou année (ex. 2019)', alt:'Pas de NIV ? Continuer sans' }, // déc. 2026 (23 h) : NIV facultatif chez Julia; sans NIV, elle pose année, marque, modèle, version et toutes les questions
   _vehok:{ id:'_vehok', label:'Est-ce bien votre véhicule ?', type:'single', opts:['Oui, c\'est bien mon auto','Non, je corrige'] },
   _year:{ id:'_year', label:'Quelle est l\'année du véhicule ?', type:'number', ph:'ex. 2021' },
   _make:{ id:'_make', label:'Quelle est la marque ?', type:'text', ph:'ex. Toyota' },
@@ -3253,9 +3253,10 @@ async function jiAnswer(val, shown){ const id=JI.cur, q=jiQ(id); if(!id||!q) ret
   // Un NIV donné à n'importe quelle question sur le véhicule (« decode mon VIN 2HGFC… ») : Julia le décode au lieu de redemander l'année
   const vinIn = (txt.toUpperCase().replace(/[\s-]+/g,' ').match(/\b[A-HJ-NPR-Z0-9]{17}\b/)||[])[0] || null;
   if(vinIn && ['_year','_make','_model','_trim','_trimtxt','_vehok'].includes(id)){ JI.trimDone=false; JI.optDone=false; JI.trimTxt=false; JI.vehAsk=false; }
+  if(id==='_vin' && !vinIn && /^(19[89]\d|20\d\d)$/.test(txt.replace(/\s/g,'')) && Number(txt.replace(/\s/g,''))<=new Date().getFullYear()+1){ JI.vinDone=true; d.vin=''; d.vehicle={ year:Number(txt.replace(/\s/g,'')), make:'', model:'', trim:'' }; jiSay('Parfait! Sans NIV, ce sera une estimation.'); return jiAsk(); }
   if(id==='_vin' && !vinIn && (txt===q.alt || /^(je n.?ai pas|pas de niv|aucun|non)\b/i.test(txt))){ JI.vinDone=true; d.vin=''; d.vehicle={ year:'', make:'', model:'', trim:'' }; jiSay('Pas de problème! Ce sera une estimation. Vous pourrez ajouter le NIV plus tard pour une offre ferme.'); return jiAsk(); }
   if(id==='_vin' || (vinIn && ['_year','_make','_model','_trim','_trimtxt','_vehok'].includes(id))){ 
-    const vin=vinIn || txt.toUpperCase().replace(/[^A-Z0-9]/g,''); if(vin.length!==17 || /[IOQ]/.test(vin)){ JI.cur='_vin'; jiErr('Ce NIV ne semble pas valide : il faut 17 caractères (sans I, O ni Q). Réessayez, ou choisissez « Pas de NIV ? Continuer sans ».'); return; }
+    const vin=vinIn || txt.toUpperCase().replace(/[^A-Z0-9]/g,''); if(vin.length!==17 || /[IOQ]/.test(vin)){ JI.cur='_vin'; jiErr(id==='_vin'?'Entrez votre NIV (17 caractères, sans I, O ni Q) ou l\'année du véhicule, par exemple 2019.':'Ce NIV ne semble pas valide : il faut 17 caractères (sans I, O ni Q). Réessayez, ou choisissez « Pas de NIV ? Continuer sans ».'); return; }
     { const ex=garageCarForVin(vin); if(ex){ JI=null; jiSay(`Ce véhicule est déjà dans votre garage (${vTitle(ex.vehicle)}). Je vous ouvre votre dossier.`); $('#modal').innerHTML=''; openExistingCar(ex); return; } }
     d.vin=vin; d.vinOk=vinCheck(vin); jBusy=true; renderJulia(true); let veh=null;
     try{ const r=await fetch(BASE+'/api/vin?vin='+encodeURIComponent(vin)); const j=await r.json(); if(r.ok && j.found && j.vehicle) veh=j.vehicle; }catch(e){}
