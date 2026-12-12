@@ -2,6 +2,13 @@
    exact : texte français → anglais. rules : gabarits avec parties variables ($1, $2…). Régénérer avec i18n/build.py. */
 window.I18N_EN = {
 "exact": {
+"Quel est votre NIV ?": "What is your VIN?",
+"17 caractères. Sur la porte côté conducteur, au bas du pare-brise ou sur votre carte d'assurance.": "17 characters. On the driver's door jamb, at the bottom of the windshield or on your insurance card.",
+"Pas de souci, je vous aide.": "No problem, I'll help you.",
+"Parfait! Quelques questions rapides et je vous donne votre offre.": "Great! A few quick questions and I'll give you your offer.",
+"Pas de problème! Ce sera une estimation. Vous pourrez ajouter le NIV plus tard pour une offre ferme.": "No problem! This will be an estimate. You can add your VIN later to get a firm offer.",
+"Ce NIV ne semble pas valide : il faut 17 caractères (sans I, O ni Q). Réessayez, ou choisissez « Je n'ai pas mon NIV ».": "This VIN doesn't look valid: it needs 17 characters (no I, O or Q). Try again, or choose \"I don't have my VIN\".",
+"Julia écrit…": "Julia is typing…",
 "17 caractères. Vous le trouvez sur votre certificat d'immatriculation (SAAQ), votre carte d'assurance, le montant de la porte conducteur ou au bas du pare-brise côté conducteur. Sans NIV, je peux vous donner une estimation, mais pas d'offre ferme.": "17 characters. You'll find it on your vehicle registration certificate (SAAQ), your insurance card, the driver's door jamb or at the bottom of the windshield on the driver's side. Without a VIN, I can give you an estimate, but not a firm offer.",
 "Pas de problème, je vous aide à le trouver! Le NIV (17 caractères) est sur votre certificat d'immatriculation (SAAQ), votre carte d'assurance, le montant de la porte conducteur ou au bas du pare-brise côté conducteur. Avec le NIV, vous pouvez obtenir une offre ferme. Si vous ne l'avez pas, choisissez « Je n'ai pas mon NIV » : je vous donnerai une estimation.": "No problem, I'll help you find it! The VIN (17 characters) is on your vehicle registration certificate (SAAQ), your insurance card, the driver's door jamb or at the bottom of the windshield on the driver's side. With the VIN, you can get a firm offer. If you don't have it, choose \"I don't have my VIN\" and I'll give you an estimate.",
 "Pas de problème! Sans NIV, je vous donnerai une estimation (pas une offre ferme). Pour l'offre ferme, il suffira d'ajouter votre NIV plus tard. Je vous pose quelques questions sur le véhicule à la place.": "No problem! Without a VIN, I'll give you an estimate (not a firm offer). To get a firm offer, just add your VIN later. I'll ask you a few questions about the vehicle instead.",
