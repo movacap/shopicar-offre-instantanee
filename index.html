@@ -1033,7 +1033,7 @@ const STEPS=[
   {id:'quand', label:'Quand voulez-vous vendre ?', type:'single', req:true, opts:['Cette semaine','D\'ici 3 mois','Je veux juste savoir']},
   {id:'nom', label:'Nom complet', type:'text', req:true, ph:'Prénom et nom', hint:'Le nom inscrit sur votre certificat d\'immatriculation.'},
   {id:'cell', label:'Cellulaire', type:'tel', req:true, ph:'514 555-0123', hint:"Votre offre est sauvegardée dans votre garage. Julia vous texte seulement pour votre dossier."},
-  {id:'email', label:'Courriel (optionnel)', type:'email', req:false, ph:'ex. vous@exemple.com', hint:'Pour vous joindre au sujet de votre dossier.'} // déc. 2026 : après le cell, facultatif
+  {id:'email', label:'Courriel', type:'email', req:true, ph:'ex. vous@exemple.com', hint:'Pour vous joindre au sujet de votre dossier.'} // déc. 2026 : après le cell, obligatoire
  ]}
 ];
 function visibleQs(step, a){ return STEPS[step].qs.filter(q=>!q.show || q.show(a)); }
