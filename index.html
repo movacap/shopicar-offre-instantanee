@@ -1833,9 +1833,9 @@ function vGarage(){ const all=S.cars.slice().sort((a,b)=>b.createdAt-a.createdAt
    le calcul exact gardé par le serveur au moment de l'estimation (offer_valuations : comparables avec liens, marge, wholesale, frais),
    la décision du parcours (rapide ou soumission) et sa raison, les offres du réseau et l'historique.
    api/dossier.js (clé Super Admin) → fonction offer-dossier, actions admin-leads / admin-lead. */
-const LD={busy:false, items:[], err:'', q:'', demo:false, archived:false, next:null, cur:null, dbusy:false, derr:'', recalc:null, rbusy:false};
+const LD={busy:false, items:[], err:'', q:'', demo:false, archived:false, f:{cat:'all', path:'all', per:'all'}, next:null, cur:null, dbusy:false, derr:'', recalc:null, rbusy:false};
 async function loadLeadsUI(more){ if(LD.busy) return; LD.busy=true; LD.err=''; if(!more){ LD.items=[]; LD.next=null; } if(S.screen==='admin-leads') rerender();
-  try{ const j=await adminDossier({action:'admin-leads', q:LD.q, demo:LD.demo, archived:LD.archived, before:more?LD.next:null, limit:50});
+  try{ const j=await adminDossier({action:'admin-leads', q:LD.q, demo:LD.demo, archived:LD.archived, before:more?LD.next:null, limit:25});
     LD.items=more?LD.items.concat(j.items||[]):(j.items||[]); LD.next=j.next||null; }
   catch(e){ LD.err=e.message; }
   LD.busy=false; if(S.screen==='admin-leads') rerender(); }
@@ -1942,14 +1942,29 @@ function ldChartHTML(H){ const T=h=>typeof h.at==='number'?h.at:Date.parse(h.at)
     <div class="small oh-tip" style="text-align:center;min-height:1.3em">${esc(OH_TIP)}</div></div>`; }
 function ldHistoryHTML(o, ft, d){ const H=ldHistory(o, ft, d); if(!H.length) return '<p class="muted small" style="margin:0">Aucun historique.</p>';
   return `${ldChartHTML(H)}<ul class="hist">${H.map(h=>`<li><span class="t">${h.nodate?'heure non enregistrée':esc(ldDate(h.at))}</span><span><b>${esc(h.t)}</b>${h.amt?` · <b class="num">${money(h.amt)}</b>`:''}<br><span class="by">par ${esc(h.by)}</span></span></li>`).join('')}</ul>`; }
-function vAdminLeads(){ const L=LD.items;
+// Filtres de la liste (sur les leads chargés; « Charger plus » en ajoute)
+const LD_CATS=[['all','Tous'],['est','Estimation'],['ini','Offre initiale'],['firm','Offre ferme / contre-offre'],['val','À valider'],['acc','Acceptée / validée'],['ref','Refusée / expirée / annulée'],['lost','Perdu (Lost)']];
+const LD_PATHS=[['all','Tous les parcours'],['fast','Parcours rapide'],['sub','Soumission']];
+const LD_PERS=[['all','Toutes les dates'],['1','Aujourd\'hui'],['7','7 jours'],['30','30 jours']];
+function ldCat(x){ const ft=x.fast_track_server||x.fast_track; const d=ldDeal(x.offers360, ft, x);
+  if(d.cls==='bad') return deskLost(x)||/PERDU/.test(d.t)?'lost':'ref'; if(d.cls==='ctr') return 'firm'; return d.cls; }
+function ldPass(x, f){ f=f||LD.f; const ft=x.fast_track_server||x.fast_track;
+  if(f.cat!=='all' && ldCat(x)!==f.cat) return false;
+  if(f.path==='fast' && !isFt(ft)) return false; if(f.path==='sub' && isFt(ft)) return false;
+  if(f.per!=='all'){ const days=+f.per; const since=days===1?new Date(new Date().setHours(0,0,0,0)).getTime():Date.now()-days*864e5; if(Date.parse(x.created_at)<since) return false; }
+  return true; }
+function vAdminLeads(){ const ALL=LD.items; const L=ALL.filter(x=>ldPass(x));
+  const cnt=(k,v)=>ALL.filter(x=>ldPass(x, Object.assign({}, LD.f, {[k]:v}))).length;
   return `${topbar('Leads entrants','tab-garage')}
   <div class="wrap"><span class="stat info">Super Admin seulement</span>
     <p class="muted small" style="margin:0">Toutes les estimations faites dans l'app, les plus récentes d'abord. Touchez un lead pour voir les comparables, le calcul exact et pourquoi il est passé en soumission.</p>
     <div style="display:flex;gap:8px"><input id="ldQ" class="inp" placeholder="NIV, marque, modèle, prénom, cellulaire, code postal" value="${esc(LD.q)}" onkeydown="if(event.key==='Enter'){event.preventDefault();document.querySelector('[data-act=ld-search]').click()}" style="padding:11px 14px"><button class="btn pri" data-act="ld-search" style="width:auto;padding:0 18px">Chercher</button></div>
     <div class="g-filt"><button class="chip ${LD.demo?'on':''}" data-act="ld-demo">${LD.demo?'✓ ':''}Inclure la démo</button><button class="chip ${LD.archived?'on':''}" data-act="ld-arch">${LD.archived?'✓ ':''}Inclure les archivés</button></div>
+    <div class="g-filt">${LD_CATS.map(([k,l])=>`<button class="chip ${LD.f.cat===k?'on':''}" data-act="ld-f" data-k="cat" data-v="${k}">${esc(l)} · ${cnt('cat',k)}</button>`).join('')}</div>
+    <div class="g-filt">${LD_PATHS.map(([k,l])=>`<button class="chip ${LD.f.path===k?'on':''}" data-act="ld-f" data-k="path" data-v="${k}">${esc(l)}</button>`).join('')}${LD_PERS.map(([k,l])=>`<button class="chip ${LD.f.per===k?'on':''}" data-act="ld-f" data-k="per" data-v="${k}">${esc(l)}</button>`).join('')}</div>
+    <p class="small muted" style="margin:0">${L.length} lead${L.length>1?'s':''} affiché${L.length>1?'s':''} sur ${ALL.length} chargé${ALL.length>1?'s':''}${LD.next?' · « Charger plus » pour les plus anciens':''}</p>
     ${LD.err?`<p style="color:var(--bad)">${esc(LD.err)}</p>`:''}
-    ${!LD.busy&&!L.length&&!LD.err?`<p class="muted">Aucun lead.</p>`:''}
+    ${!LD.busy&&!L.length&&!LD.err?`<p class="muted">${ALL.length?'Aucun lead pour ces filtres.':'Aucun lead.'}</p>`:''}
     ${L.map(x=>{ const ft=x.fast_track_server||x.fast_track; const amt=x.final_offer||x.best_offer||x.estimate;
       return `<button class="ca-row" data-act="ld-open" data-id="${esc(x.id)}" style="text-align:left;background:#fff;cursor:pointer">
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><b>${esc(x.vehicle||'Véhicule inconnu')} ${esc(x.trim||'')}</b><b class="num" style="white-space:nowrap">${amt?money(amt):'—'}</b></div>
@@ -1960,7 +1975,7 @@ function vAdminLeads(){ const L=LD.items;
         ${ft&&!ft.ok?`<div class="small muted">Pourquoi : ${esc((LD_RAISON[ft.raison]||ft.raison||'')+(ft.detail?' · '+ft.detail:''))}</div>`:''}
         <div class="small muted">${ldDate(x.created_at)}${ldSource(x.source)?` · ${esc(ldSource(x.source))}`:''}${x.snapshot?'':' · calcul d\'origine non gardé'}</div></button>`; }).join('')}
     ${LD.busy?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement…</span></div></div>`:''}
-    ${LD.next&&!LD.busy?`<button class="btn sec" data-act="ld-more">Charger plus</button>`:''}
+    ${LD.next&&!LD.busy?`<button class="btn sec" data-act="ld-more">Charger plus (25 de plus)</button>`:''}
     <button class="btn ghost" data-act="admin-leads">Actualiser</button>
   </div>`; }
 const LD_Q={ prenom:'Prénom', nom:'Nom', cell:'Cellulaire', email:'Courriel', postal:'Code postal', km:'Kilométrage', condition:'État général', roulable:'Roule', accidents:'Accidents', titre:'Historique / titre', voyants:'Voyants',
@@ -2413,6 +2428,7 @@ document.addEventListener('click', async e=>{
   else if(a==='dp-save'){ saveDropoffUI(); }
   else if(a==='admin-leads'){ if(!IS_ADMIN) return; go('admin-leads'); loadLeadsUI(false); }
   else if(a==='ld-search'){ if(!IS_ADMIN) return; LD.q=(($('#ldQ')||{}).value||'').trim(); loadLeadsUI(false); }
+  else if(a==='ld-f'){ LD.f[el.dataset.k]=el.dataset.v; rerender(); }
   else if(a==='ld-demo'){ LD.demo=!LD.demo; loadLeadsUI(false); }
   else if(a==='ld-arch'){ LD.archived=!LD.archived; loadLeadsUI(false); }
   else if(a==='ld-more'){ loadLeadsUI(true); }
