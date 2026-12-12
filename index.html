@@ -1510,7 +1510,7 @@ async function deskSync(c){ const tok=c&&(c.inspekToken||(c.search&&c.search.lea
     desired_price:c.wish||null, desired_why:(c.wishWhy||'').trim()||null, bonus:isFast(c)&&fastBonusLive(c)?BONUS_24H:null };
   const sig='v2:'+JSON.stringify({...p, bonus:!!p.bonus}); if(c.deskSig===sig) return; // v2 : renvoi une fois après la correction du rattachement par véhicule
   deskSyncBusy[c.id]=true;
-  try{ await leadApi({action:'estimate-feedback', token:tok, answer:'sync', ...p}); c.deskSig=sig; delete deskSyncFail[c.id]; await Store.save(c); }catch(e){ if(e.status===404){ c.deskSig=sig; await Store.save(c); return; } deskSyncFail[c.id]=Date.now(); console.warn('[desk] sync', e.message); } // 404 : desk ne connaît pas ce dossier, inutile de réessayer le même état
+  try{ await leadApi({action:'estimate-feedback', token:tok, answer:'sync', ...p}); c.deskSig=sig; delete c.desk404; delete deskSyncFail[c.id]; await Store.save(c); }catch(e){ if(e.status===404){ c.desk404=(c.desk404||0)+1; if(c.desk404>=10){ c.deskSig=sig; } else deskSyncFail[c.id]=Date.now()-570000; await Store.save(c); return; } deskSyncFail[c.id]=Date.now(); console.warn('[desk] sync', e.message); } // 404 : desk ne connaît pas ce dossier, inutile de réessayer le même état
   finally{ deskSyncBusy[c.id]=false; } }
 async function estimateFeedback(c, answer){ const tok=c.inspekToken||(c.search&&c.search.leadToken); if(!tok) return;
   try{ await leadApi({action:'estimate-feedback', token:tok, answer, estimate:c.estimate, competitor_price:c.estBeat||null, competitor_name:c.estWho||null}); }catch(e){} }
@@ -2001,6 +2001,7 @@ function ldSource(s){ if(!s) return ''; const p=[]; if(s.qr) p.push('QR code '+s
   if(s.utm_campaign) p.push((s.utm_source==='partenaire'?'Jeton ':'Campagne : ')+utmClean(s.utm_campaign));
   if(!p.length&&s.referrer) p.push('venu de '+s.referrer.replace(/^https?:\/\//,'').slice(0,60)); return p.join(' · '); }
 const ldDate = t => t?new Date(t).toLocaleString(LOC(),{dateStyle:'medium',timeStyle:'short'}):'—';
+const ldStatusLbl=(s,ft)=>s==='estimation'&&isFt(ft)?'Offre affichée':(LD_STATUS[s]||s||'—'); // déc. 2026 : en parcours rapide, le montant montré est une offre
 const LD_STATUS={estimation:'Estimation affichée', dossier_a_completer:'Dossier à compléter', recherche:'Julia en direct (soumissions)', offre:'Offre ferme', a_valider:'Offre préliminaire', acceptee:'Acceptée · documents', planifiee:'Cueillette planifiée', inspectee:'Inspectée', payee:'Payée', refusee:'Refusée', annulee:'Annulée'};
 /* Super Admin (déc. 2026) : état de l'offre et historique (offres officielles et contre-offres de desk, acceptations, validations), lus dans 360inspek. */
 const isFt = ft => !!(ft&&ft.ok);
@@ -2124,7 +2125,7 @@ function vAdminLeads(){ const ALL=LD.items; const L=ALL.filter(x=>ldPass(x));
         <div class="small">${esc(x.nom||x.prenom||'Sans nom')}${x.phone?` · ${esc(fmtCell(x.phone))}${x.phone_verified?' ✓':''}`:''}${x.postal?` · ${esc(x.postal)}`:''}${x.km?` · ${Number(x.km).toLocaleString(LOC())} km`:''}</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${ldDealHTML(x.offers360, ft, x)}${ldBeat(x)?`<span class="deal beat-chip">🎯 À battre : ${money(ldBeat(x))}</span>`:''}</div>
         ${(()=>{ const H=ldHistory(x.offers360, ft, {created_at:x.created_at, estimate:x.estimate, wantMore:x.wantMore}); const l=H[H.length-1]; return H.length>1?`<div class="small">Dernier : ${esc(l.t)}${l.amt?` · ${money(l.amt)}`:''} · par ${esc(l.by)} · ${esc(ldDate(l.at))}</div>`:''; })()}
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${ldPath(ft)}<span class="stat ${deskLost(x)?'bad':'info'}">${esc(deskLost(x)?'Perdu (Lost)':LD_STATUS[x.status]||x.status||'—')}</span>${x.best_offer?`<span class="stat ok">${x.offers_n} offre${x.offers_n>1?'s':''} réseau</span>`:''}<span class="stat warn" title="${esc(ldSource(x.source)||'Directe / inconnue')}">${esc(ldSourceBadge(x.source))}</span>${x.demo?'<span class="stat warn">Démo</span>':''}${x.cancel==='pending'?'<span class="stat bad">Annulation demandée</span>':''}${x.files?`<span class="small muted">📷 ${x.files}</span>`:''}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${ldPath(ft)}<span class="stat ${deskLost(x)?'bad':'info'}">${esc(deskLost(x)?'Perdu (Lost)':ldStatusLbl(x.status, ft))}</span>${x.best_offer?`<span class="stat ok">${x.offers_n} offre${x.offers_n>1?'s':''} réseau</span>`:''}<span class="stat warn" title="${esc(ldSource(x.source)||'Directe / inconnue')}">${esc(ldSourceBadge(x.source))}</span>${x.demo?'<span class="stat warn">Démo</span>':''}${x.cancel==='pending'?'<span class="stat bad">Annulation demandée</span>':''}${x.files?`<span class="small muted">📷 ${x.files}</span>`:''}</div>
         ${ft&&!ft.ok?`<div class="small muted">Pourquoi : ${esc((LD_RAISON[ft.raison]||ft.raison||'')+(ft.detail?' · '+ft.detail:''))}</div>`:''}
         <div class="small muted">${ldDate(x.created_at)}${x.snapshot?'':' · calcul d\'origine non gardé'}</div></button>`; }).join('')}
     ${LD.busy?`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement…</span></div></div>`:''}
@@ -2149,7 +2150,7 @@ function vAdminLead(){ const C=LD.cur;
   <div class="wrap"><span class="stat info">Super Admin seulement</span>
     <div class="card"><h2 style="margin:0">${esc(veh||'Véhicule')} <span class="muted" style="font-weight:500">${esc(d.trim||'')}</span></h2>
       <div>${ldDealHTML(C.offers360, ftS||ftF, {status:d.status, wantMore:!!st.wantMore, desk:C.desk})}</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap">${ldPath(ftF)}<span class="stat ${deskLost(C)?'bad':'info'}">${esc(deskLost(C)?'Perdu (Lost)':LD_STATUS[d.status]||d.status||'—')}</span>${d.demo?'<span class="stat warn">Démo</span>':''}${d.archived?'<span class="stat warn">Archivé</span>':''}${d.inspek_token?'<span class="stat ok">Envoyé à 360inspek</span>':''}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${ldPath(ftF)}<span class="stat ${deskLost(C)?'bad':'info'}">${esc(deskLost(C)?'Perdu (Lost)':ldStatusLbl(d.status, ftS||ftF))}</span>${d.demo?'<span class="stat warn">Démo</span>':''}${d.archived?'<span class="stat warn">Archivé</span>':''}${d.inspek_token?'<span class="stat ok">Envoyé à 360inspek</span>':''}</div>
       <div class="kv"><span class="k">NIV</span><span class="v num">${esc(d.vin||'—')}</span><span class="k">Kilométrage</span><span class="v num">${d.km?Number(d.km).toLocaleString(LOC())+' km':'—'}</span>
         <span class="k">Reçu le</span><span class="v">${ldDate(d.created_at)}</span><span class="k">Dernière activité</span><span class="v">${ldDate(d.updated_at)}</span>
         <span class="k">Provenance</span><span class="v">${esc(ldSource(src)||'Directe / inconnue')}</span>${src&&src.landing?`<span class="k">Page d'arrivée</span><span class="v"></span><span class="v small wide" title="${esc(src.landing)}">${esc(ldLanding(src.landing))}</span>`:''}
@@ -2995,7 +2996,7 @@ const inspekBusy={};
 async function inspekDraft(c){ if(!c||!c.estimate||c.archived||c.inspekToken||(c.search&&c.search.leadToken)||inspekBusy[c.id]) return; if(!phoneE164((c.answers||{}).cell)) return;
   inspekBusy[c.id]=true;
   try{ const answers=Object.assign({}, c.answers, c.answers.nom?{prenom:c.answers.nom}:{});
-    const j=await leadApi({action:'create', lead:{ app_car_id:c.id, vin:c.vin, vehicle:c.vehicle, answers, estimate:c.estimate, photos:[], stage:'offre_initiale', demo:!!DEMO_OFFERS, valuation:{ drapeaux:[...(tradeNote(c.answers)?[tradeNote(c.answers)]:[]), ...(accidentNote(c.answers)?[accidentNote(c.answers)]:[]), ...(((c.valuation||{}).drapeaux)||[])] } }});
+    const j=await leadApi({action:'create', lead:{ app_car_id:c.id, vin:c.vin, vehicle:c.vehicle, answers, estimate:c.estimate, kind:isFast(c)?'offre':'estimation', photos:[], stage:'offre_initiale', demo:!!DEMO_OFFERS, valuation:{ drapeaux:[...(tradeNote(c.answers)?[tradeNote(c.answers)]:[]), ...(accidentNote(c.answers)?[accidentNote(c.answers)]:[]), ...(((c.valuation||{}).drapeaux)||[])] } }});
     if(j&&j.token){ c.inspekToken=j.token; await Store.save(c); deskSync(c); } }
   catch(e){ console.warn('[360inspek] brouillon', e.message); }
   finally{ inspekBusy[c.id]=false; } }
