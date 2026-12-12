@@ -210,6 +210,8 @@ a.btn,a.btn:visited{text-decoration:none}
 .kv{display:grid;grid-template-columns:1fr auto;gap:8px 12px;font-size:14.5px}
 .kv .k{color:var(--muted)}
 .kv .v{font-weight:500;text-align:right;color:var(--ink)}
+.kv .v{min-width:0;overflow-wrap:anywhere}
+.kv .wide{grid-column:1/-1;text-align:left;color:var(--muted);font-weight:400;margin-top:-6px}
 .kv .sep{grid-column:1/-1;border-top:1px solid var(--line)}
 .kv .tot{font-weight:700;font-size:17px;color:var(--ink)}
 .stat{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;padding:4px 10px;border-radius:99px;width:max-content}
@@ -2086,6 +2088,8 @@ const LD_Q={ prenom:'Prénom', nom:'Nom', cell:'Cellulaire', email:'Courriel', p
   options:'Options cochées (CBB)', equipement:'Équipement déclaré', equipementNiv:'Équipement identifié par le NIV', propriete:'Propriétaire(s)', finance:'Financement', transaction:'Transaction', quand:'Vendre quand' };
 function ldVal(v){ if(Array.isArray(v)) return v.length?v.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(', '):'—'; if(v&&typeof v==='object') return JSON.stringify(v); return v===''||v==null?'—':String(v); }
 function ftDev(d,st){ const f=d.fast_track||st.fastTrack; return f?Object.assign({},f,{detail:st.fastTrackDetail||f.detail||null}):null; }
+// Déc. 2026 : la page d'arrivée d'une pub (gclid, gbraid, wbraid…) est une longue chaîne sans espace qui élargissait la page sur mobile → identifiants raccourcis
+function ldLanding(u){ return String(u||'').replace(/([?&][a-z_]+=)([^&]{20,})/gi,(m,k,v)=>k+v.slice(0,8)+'…'); }
 function vAdminLead(){ const C=LD.cur;
   if(LD.dbusy||!C) return `${topbar('Lead','ld-back')}<div class="wrap">${LD.derr?`<p style="color:var(--bad)">${esc(LD.derr)}</p>`:`<div class="load"><div class="ld on"><span class="spin"></span><span>Chargement du lead…</span></div></div>`}</div>`;
   const d=C.dossier, st=d.state||{}, a=d.answers||st.answers||{}, p=C.profile||{}; const devInt=(d.valuation||{}).internal||((st.valuation||{}).internal); // ancien dossier fait sur un appareil Super Admin : le calcul était gardé avec le dossier
@@ -2100,7 +2104,7 @@ function vAdminLead(){ const C=LD.cur;
       <div style="display:flex;gap:6px;flex-wrap:wrap">${ldPath(ftF)}<span class="stat ${deskLost(C)?'bad':'info'}">${esc(deskLost(C)?'Perdu (Lost)':LD_STATUS[d.status]||d.status||'—')}</span>${d.demo?'<span class="stat warn">Démo</span>':''}${d.archived?'<span class="stat warn">Archivé</span>':''}${d.inspek_token?'<span class="stat ok">Envoyé à 360inspek</span>':''}</div>
       <div class="kv"><span class="k">NIV</span><span class="v num">${esc(d.vin||'—')}</span><span class="k">Kilométrage</span><span class="v num">${d.km?Number(d.km).toLocaleString(LOC())+' km':'—'}</span>
         <span class="k">Reçu le</span><span class="v">${ldDate(d.created_at)}</span><span class="k">Dernière activité</span><span class="v">${ldDate(d.updated_at)}</span>
-        <span class="k">Provenance</span><span class="v">${esc(ldSource(src)||'Directe / inconnue')}</span>${src&&src.landing?`<span class="k">Page d'arrivée</span><span class="v small">${esc(src.landing)}</span>`:''}
+        <span class="k">Provenance</span><span class="v">${esc(ldSource(src)||'Directe / inconnue')}</span>${src&&src.landing?`<span class="k">Page d'arrivée</span><span class="v"></span><span class="v small wide" title="${esc(src.landing)}">${esc(ldLanding(src.landing))}</span>`:''}
         <span class="k">Dossier</span><span class="v small num">${esc(d.app_car_id)}</span></div></div>
     <div class="card"><h3 style="margin:0">Historique des offres</h3>
       <p class="muted small" style="margin:0">Estimation ou offre initiale, offres officielles et contre-offres envoyées de desk, acceptations et validations, avec qui et quand.</p>
